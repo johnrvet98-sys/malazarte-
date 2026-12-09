@@ -1,8 +1,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import {
+  addMonths, eachDayOfInterval, endOfMonth, endOfWeek, isSameMonth, startOfMonth,
   addDays, differenceInMinutes, endOfDay, format, isSameDay, isToday, startOfDay, startOfWeek,
 } from 'date-fns'
-import { ChevronLeft, ChevronRight, LayoutGrid, Rows3, Plus, Lock } from 'lucide-react'
+import { ChevronLeft, ChevronRight, LayoutGrid, Rows3, Plus, Lock, CalendarDays } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { useData } from '../hooks/useData'
@@ -11,7 +12,7 @@ import type { AgendaItem, Agendamento } from '../lib/types'
 import { brl, cn, emAberto, fmt, hora, minutosDe, STATUS, totalAgendamento } from '../lib/utils'
 import { Avatar, Button, Segmented, useToast } from '../components/ui'
 
-type Modo = 'grade' | 'moderna'
+type Modo = 'grade' | 'moderna' | 'mes'
 const PX_MIN = 1.6 // altura (px) por minuto na grade
 
 export default function Agenda() {
@@ -62,6 +63,7 @@ export default function Agenda() {
             options={[
               { value: 'moderna', label: <><Rows3 className="h-4 w-4" /> Lista</> },
               { value: 'grade', label: <><LayoutGrid className="h-4 w-4" /> Grade</> },
+              { value: 'mes', label: <><CalendarDays className="h-4 w-4" /> Mês</> },
             ]}
           />
           <Button className="hidden sm:inline-flex" onClick={() => acoes.novo({ inicio: sugerirInicio(dia) })}><Plus className="h-5 w-5" /> Agendar</Button>
@@ -69,7 +71,7 @@ export default function Agenda() {
       </div>
 
       {/* Tira de dias */}
-      <div className="flex items-center gap-1.5">
+      {modo !== 'mes' && <div className="flex items-center gap-1.5">
         <button className="p-2 rounded-lg hover:bg-ink-800 text-ink-300" onClick={() => setDia(addDays(dia, -7))} aria-label="Semana anterior"><ChevronLeft className="h-5 w-5" /></button>
         <div className="flex-1 flex gap-1.5 overflow-x-auto no-scrollbar snap-x">
           {Array.from({ length: 14 }, (_, i) => addDays(inicioTira, i)).map((d) => {
@@ -92,9 +94,16 @@ export default function Agenda() {
         </div>
         <button className="p-2 rounded-lg hover:bg-ink-800 text-ink-300" onClick={() => setDia(addDays(dia, 7))} aria-label="Próxima semana"><ChevronRight className="h-5 w-5" /></button>
         {!isToday(dia) && <Button size="sm" variant="soft" onClick={() => setDia(startOfDay(new Date()))}>Hoje</Button>}
-      </div>
+      </div>}
 
-      {modo === 'moderna'
+      {modo === 'mes' && <Calendario dia={dia} onDia={setDia} />}
+
+      {modo === 'mes' && (
+        <h2 className="font-display text-lg font-semibold pt-1 first-letter:uppercase">
+          {isToday(dia) ? 'Hoje' : fmt(dia, "EEEE, dd 'de' MMMM")}
+        </h2>
+      )}
+      {modo !== 'grade'
         ? <Lista dia={dia} meus={meus} agora={agora} />
         : <Grade dia={dia} meus={meus} equipeAg={equipeAg} agora={agora} onOutro={() => toast('Você só pode agendar na sua coluna', 'erro')} />}
 
@@ -329,3 +338,91 @@ function Grade({ dia, meus, equipeAg, agora, onOutro }: {
 
 function arred15(d: Date) { const x = new Date(d); x.setMinutes(Math.ceil(x.getMinutes() / 15) * 15, 0, 0); return x }
 function duracao(m: number) { return m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}` }
+
+/* ================= CALENDÁRIO DO MÊS ================= */
+function Calendario({ dia, onDia }: { dia: Date; onDia: (d: Date) => void }) {
+  const { profile } = useAuth()
+  const { versao } = useData()
+  const [mes, setMes] = useState(() => startOfMonth(dia))
+  const [ags, setAgs] = useState<Pick<Agendamento, 'id' | 'inicio' | 'status' | 'valor_servico' | 'desconto'>[]>([])
+
+  useEffect(() => { if (!isSameMonth(dia, mes)) setMes(startOfMonth(dia)) }, [dia]) // eslint-disable-line
+  const ini = startOfWeek(mes, { weekStartsOn: 1 })
+  const fimGrade = endOfWeek(endOfMonth(mes), { weekStartsOn: 1 })
+  const dias = eachDayOfInterval({ start: ini, end: fimGrade })
+
+  useEffect(() => {
+    if (!profile) return
+    supabase.from('agendamentos').select('id,inicio,status,valor_servico,desconto')
+      .eq('barbeiro_id', profile.id).neq('status', 'cancelado')
+      .gte('inicio', ini.toISOString()).lte('inicio', endOfDay(fimGrade).toISOString())
+      .then(({ data }) => setAgs((data || []) as typeof ags))
+  }, [profile, versao, ini.getTime()]) // eslint-disable-line
+
+  const porDia = useMemo(() => {
+    const m = new Map<string, { n: number; v: number; feitos: number }>()
+    for (const a of ags) {
+      if (a.status === 'faltou') continue
+      const k = format(new Date(a.inicio), 'yyyy-MM-dd')
+      const x = m.get(k) || { n: 0, v: 0, feitos: 0 }
+      x.n++; x.v += totalAgendamento(a); if (a.status === 'concluido') x.feitos++
+      m.set(k, x)
+    }
+    return m
+  }, [ags])
+  const totalMes = [...porDia.entries()].filter(([k]) => k.startsWith(format(mes, 'yyyy-MM'))).reduce((t, [, x]) => t + x.n, 0)
+
+  return (
+    <div className="card p-3 sm:p-4">
+      <div className="flex items-center justify-between mb-3">
+        <button className="p-2 rounded-lg hover:bg-ink-700 text-ink-300" onClick={() => setMes(addMonths(mes, -1))} aria-label="Mês anterior"><ChevronLeft className="h-5 w-5" /></button>
+        <div className="text-center">
+          <p className="font-display text-lg font-semibold first-letter:uppercase">{fmt(mes, "MMMM 'de' yyyy")}</p>
+          <p className="text-xs text-ink-400">{totalMes} atendimento{totalMes === 1 ? '' : 's'} no mês</p>
+        </div>
+        <button className="p-2 rounded-lg hover:bg-ink-700 text-ink-300" onClick={() => setMes(addMonths(mes, 1))} aria-label="Próximo mês"><ChevronRight className="h-5 w-5" /></button>
+      </div>
+      <div className="grid grid-cols-7 gap-1 text-center mb-1">
+        {['seg', 'ter', 'qua', 'qui', 'sex', 'sáb', 'dom'].map((d) => (
+          <span key={d} className="text-[11px] uppercase font-semibold text-ink-400 py-1">{d}</span>
+        ))}
+      </div>
+      <div className="grid grid-cols-7 gap-1">
+        {dias.map((d) => {
+          const k = format(d, 'yyyy-MM-dd')
+          const info = porDia.get(k)
+          const sel = isSameDay(d, dia)
+          const fora = !isSameMonth(d, mes)
+          return (
+            <button
+              key={k} onClick={() => onDia(startOfDay(d))}
+              className={cn(
+                'relative aspect-square sm:aspect-[4/3] rounded-xl border flex flex-col items-center justify-center gap-0.5 transition active:scale-95',
+                sel ? 'gold-bg text-ink-950 border-transparent shadow-gold'
+                  : isToday(d) ? 'border-gold-500/60 bg-ink-800'
+                    : info ? 'border-ink-600 bg-ink-800 hover:border-gold-500/40' : 'border-transparent hover:bg-ink-800',
+                fora && !sel && 'opacity-35',
+              )}
+            >
+              <span className={cn('font-display text-base sm:text-lg font-bold leading-none', !sel && isToday(d) && 'text-gold-300')}>{format(d, 'd')}</span>
+              {info ? (
+                <span className={cn('text-[10px] sm:text-xs font-semibold leading-none rounded-full px-1.5 py-0.5',
+                  sel ? 'bg-ink-950/15 text-ink-950' : 'bg-gold-500/15 text-gold-300')}>
+                  {info.n}
+                </span>
+              ) : <span className="h-[14px]" />}
+            </button>
+          )
+        })}
+      </div>
+      {(() => {
+        const info = porDia.get(format(dia, 'yyyy-MM-dd'))
+        return info && (
+          <p className="text-xs text-ink-300 mt-3 text-center">
+            {info.n} atendimento{info.n === 1 ? '' : 's'} neste dia · {info.feitos} concluído{info.feitos === 1 ? '' : 's'} · {brl(info.v)}
+          </p>
+        )
+      })()}
+    </div>
+  )
+}
