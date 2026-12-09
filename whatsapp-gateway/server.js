@@ -8,7 +8,8 @@
 // Variáveis:
 //   SUPABASE_URL               https://xxxx.supabase.co
 //   SUPABASE_ANON_KEY          chave publishable/anon (para validar o login)
-//   SUPABASE_SERVICE_ROLE_KEY  chave secreta (lembretes automáticos e confirmações) — só aqui, nunca no app
+//   WA_SEGREDO                 segredo gravado em app_config ('wa_segredo') no banco — liga lembretes
+//                              automáticos e confirmação por resposta. Só aqui, nunca no app.
 //   PASTA_SESSOES              /data/sessoes (volume da Railway montado em /data)
 //   ORIGENS                    endereços do app separados por vírgula (CORS). Vazio = qualquer origem
 //   NOME_APP                   prefixo em "Aparelhos conectados" (padrão: Malazarte)
@@ -20,7 +21,7 @@ import { WhatsApp, normalizarTelefone } from "./whatsapp.js";
 const PORTA = Number(process.env.PORT ?? 3000);
 const SUPABASE_URL = (process.env.SUPABASE_URL ?? "").replace(/\/$/, "");
 const ANON = process.env.SUPABASE_ANON_KEY ?? "";
-const SERVICE = process.env.SUPABASE_SERVICE_ROLE_KEY ?? "";
+const SEGREDO = process.env.WA_SEGREDO ?? "";
 const PASTA = process.env.PASTA_SESSOES ?? path.join(import.meta.dirname, "dados/sessoes");
 const NOME_APP = process.env.NOME_APP ?? "Malazarte";
 const ORIGENS = (process.env.ORIGENS ?? "").split(",").map((s) => s.trim()).filter(Boolean);
@@ -28,26 +29,22 @@ const FUSO = "America/Sao_Paulo";
 const ID_OK = /^[0-9a-f-]{36}$/i;
 
 if (!SUPABASE_URL || !ANON) console.warn("⚠ Defina SUPABASE_URL e SUPABASE_ANON_KEY.");
-if (!SERVICE) console.warn("⚠ Sem SUPABASE_SERVICE_ROLE_KEY: lembretes automáticos e confirmação por resposta ficam desligados.");
+if (!SEGREDO) console.warn("⚠ Sem WA_SEGREDO: lembretes automáticos e confirmação por resposta ficam desligados.");
 fs.mkdirSync(PASTA, { recursive: true });
 
 // ------------------------------------------------------------------
-// Supabase (REST) com a chave de serviço
+// Funções do banco protegidas pelo segredo (wa_lembretes_pendentes, wa_desmarcar_lembrete, wa_confirmar)
 // ------------------------------------------------------------------
-async function db(caminho, { method = "GET", body, prefer } = {}) {
-  const r = await fetch(`${SUPABASE_URL}/rest/v1/${caminho}`, {
-    method,
-    headers: {
-      apikey: SERVICE,
-      Authorization: `Bearer ${SERVICE}`,
-      "Content-Type": "application/json",
-      ...(prefer ? { Prefer: prefer } : {}),
-    },
-    body: body ? JSON.stringify(body) : undefined,
+async function rpc(funcao, args) {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${funcao}`, {
+    method: "POST",
+    headers: { apikey: ANON, Authorization: `Bearer ${ANON}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ p_segredo: SEGREDO, ...args }),
     signal: AbortSignal.timeout(15000),
   });
-  if (!r.ok) throw new Error(`Supabase ${r.status}: ${(await r.text()).slice(0, 200)}`);
-  return r.status === 204 ? null : r.json();
+  if (!r.ok) throw new Error(`Banco ${r.status}: ${(await r.text()).slice(0, 200)}`);
+  const t = await r.text();
+  return t ? JSON.parse(t) : null;
 }
 
 // ------------------------------------------------------------------
@@ -213,41 +210,28 @@ export function montarMensagem(modelo, v) {
 
 let rodando = false;
 async function enviarLembretes() {
-  if (!SERVICE || rodando) return;
+  if (!SEGREDO || rodando) return;
   rodando = true;
   try {
     const conectados = [...sessoes.entries()].filter(([, s]) => s.wa.status === "conectado").map(([uid]) => uid);
     if (!conectados.length) return;
-    const perfis = await db(`profiles?id=in.(${conectados.join(",")})&status=eq.aprovado&wa_lembrete_ativo=eq.true&select=id,nome,wa_lembrete_min,wa_msg_lembrete`);
-    for (const p of perfis) {
-      const agora = new Date();
-      const ate = new Date(agora.getTime() + p.wa_lembrete_min * 60000);
-      const ags = await db(
-        `agendamentos?barbeiro_id=eq.${p.id}&status=in.(agendado,confirmado)&lembrete_enviado_em=is.null` +
-          `&inicio=gt.${encodeURIComponent(agora.toISOString())}&inicio=lte.${encodeURIComponent(ate.toISOString())}` +
-          `&select=id,cliente_nome,servico_nome,inicio,status,clientes(telefone)&order=inicio`,
-      );
-      for (const a of ags) {
-        // marca antes de enviar: nunca manda o mesmo lembrete duas vezes
-        const marcado = await db(`agendamentos?id=eq.${a.id}&lembrete_enviado_em=is.null`, {
-          method: "PATCH", body: { lembrete_enviado_em: new Date().toISOString() }, prefer: "return=representation",
-        });
-        if (!marcado?.length) continue;
-        const tel = normalizarTelefone(a.clientes?.telefone);
-        if (!tel) continue;
-        const d = new Date(a.inicio);
-        const texto = montarMensagem(p.wa_msg_lembrete, {
-          cliente: a.cliente_nome.split(" ")[0], hora: hora(d), quando: quando(d), dia: dia(d),
-          servico: a.servico_nome, barbeiro: p.nome.split(" ")[0],
-        });
-        try {
-          await sessoes.get(p.id)?.wa.enviar({ telefone: tel }, texto);
-          console.log(`[${p.id.slice(0, 8)}] lembrete enviado (${a.id.slice(0, 8)})`);
-        } catch (e) {
-          console.warn(`[${p.id.slice(0, 8)}] lembrete falhou: ${e.message}`);
-          if (/não está conectado|tempo esgotado/i.test(e.message)) {
-            await db(`agendamentos?id=eq.${a.id}`, { method: "PATCH", body: { lembrete_enviado_em: null } }).catch(() => {});
-          }
+    // o banco já marca como enviados os que devolve: nunca manda o mesmo lembrete duas vezes
+    const lista = (await rpc("wa_lembretes_pendentes", { p_barbeiros: conectados })) ?? [];
+    for (const a of lista) {
+      const tel = normalizarTelefone(a.telefone);
+      if (!tel) continue;
+      const d = new Date(a.inicio);
+      const texto = montarMensagem(a.modelo, {
+        cliente: a.cliente_nome.split(" ")[0], hora: hora(d), quando: quando(d), dia: dia(d),
+        servico: a.servico_nome, barbeiro: (a.barbeiro_nome ?? "").split(" ")[0],
+      });
+      try {
+        await sessoes.get(a.barbeiro_id)?.wa.enviar({ telefone: tel }, texto);
+        console.log(`[${a.barbeiro_id.slice(0, 8)}] lembrete enviado (${a.id.slice(0, 8)})`);
+      } catch (e) {
+        console.warn(`[${a.barbeiro_id.slice(0, 8)}] lembrete falhou: ${e.message}`);
+        if (/não está conectado|tempo esgotado/i.test(e.message)) {
+          await rpc("wa_desmarcar_lembrete", { p_id: a.id }).catch(() => {});
         }
       }
     }
@@ -263,23 +247,14 @@ setInterval(() => void enviarLembretes(), 60_000).unref();
 // Cliente respondeu "1" / "sim" / "confirmo" → confirma o próximo horário dele com esse barbeiro
 // ------------------------------------------------------------------
 const SIM = /^\s*(1|sim|s|confirmo|confirmado|confirmar|ok|beleza|blz|fechado|👍|✅)\b/i;
-const final = (t) => String(t ?? "").replace(/\D/g, "").slice(-8); // compara os 8 últimos dígitos (ignora 55, DDD e 9º dígito)
 
 async function tratarResposta(uid, { telefone, texto }) {
-  if (!SERVICE || !telefone || !SIM.test(texto ?? "")) return;
-  const agora = new Date(Date.now() - 30 * 60000).toISOString();
-  const ags = await db(
-    `agendamentos?barbeiro_id=eq.${uid}&status=eq.agendado&inicio=gt.${encodeURIComponent(agora)}` +
-      `&select=id,inicio,clientes!inner(telefone)&order=inicio&limit=20`,
-  );
-  const alvo = ags.find((a) => final(a.clientes?.telefone) === final(telefone));
-  if (!alvo) return;
-  await db(`agendamentos?id=eq.${alvo.id}`, {
-    method: "PATCH", body: { status: "confirmado", confirmado_whatsapp_em: new Date().toISOString() },
-  });
-  const d = new Date(alvo.inicio);
+  if (!SEGREDO || !telefone || !SIM.test(texto ?? "")) return;
+  const inicio = await rpc("wa_confirmar", { p_barbeiro: uid, p_telefone: telefone });
+  if (!inicio) return;
+  const d = new Date(inicio);
   await sessoes.get(uid)?.wa.enviar({ telefone }, `Confirmado ✅ Te esperamos ${quando(d)} às ${hora(d)}. 💈`).catch(() => {});
-  console.log(`[${uid.slice(0, 8)}] horário confirmado pelo cliente (${alvo.id.slice(0, 8)})`);
+  console.log(`[${uid.slice(0, 8)}] horário confirmado pelo cliente`);
 }
 
 // ------------------------------------------------------------------

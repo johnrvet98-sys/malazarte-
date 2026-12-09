@@ -29,8 +29,8 @@ React + Vite + TypeScript + Tailwind + Supabase (mesma base usada pelo Lovable).
 
 ## Como colocar no ar
 
-1. **Supabase** — crie um projeto, abra o **SQL Editor** e rode, nesta ordem:
-   `supabase/migrations/20261208000000_malazarte.sql` e `supabase/migrations/20261209000000_whatsapp.sql`.
+1. **Banco (Lovable Cloud ou Supabase)** — rode no editor de SQL, nesta ordem:
+   `20261208000000_malazarte.sql`, `20261209000000_whatsapp.sql` e `20261209120000_whatsapp_rpc.sql` (pasta `supabase/migrations`).
 2. Em **Authentication → Providers → Email**, desligue “Confirm email” se não quiser confirmação por e-mail.
 3. Copie `.env.example` para `.env` e preencha com a URL e a chave publishable/anon do projeto.
 4. Rode:

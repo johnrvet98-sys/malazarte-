@@ -263,3 +263,10 @@ grant execute on function public.agenda_equipe(timestamptz,timestamptz) to authe
 grant execute on function public.fechar_atendimento(uuid,jsonb,text,numeric) to authenticated;
 grant execute on function public.vender_produtos(uuid,text,jsonb,text) to authenticated;
 grant execute on function public.reabrir_atendimento(uuid) to authenticated;
+
+-- Acesso pela API (projetos novos do Supabase não liberam tabelas novas por padrão)
+grant usage on schema public to authenticated;
+grant select, insert, update, delete on public.profiles, public.clientes, public.servicos,
+  public.produtos, public.agendamentos to authenticated;
+grant select on public.vendas_produtos to authenticated;
+grant select, insert, update, delete on all tables in schema public to service_role;

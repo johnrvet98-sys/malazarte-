@@ -14,7 +14,7 @@ Conexão pelo `whatsapp.js` do kit (Baileys 7.0.0-rc14), sem mudanças na lógic
 - Variáveis:
   - `SUPABASE_URL`
   - `SUPABASE_ANON_KEY`
-  - `SUPABASE_SERVICE_ROLE_KEY` (secreta; só aqui)
+  - `WA_SEGREDO` (secreto; o mesmo valor gravado em `app_config` no banco — veja `supabase/migrations/20261209120000_whatsapp_rpc.sql`)
   - `PASTA_SESSOES=/data/sessoes`
   - `ORIGENS=https://endereco-do-app` (opcional, CORS)
 - Healthcheck: `/saude`
