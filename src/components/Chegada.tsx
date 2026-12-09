@@ -1,0 +1,93 @@
+import { useEffect, useState } from 'react'
+import { UserPlus2, Layers } from 'lucide-react'
+import { supabase, erroAmigavel } from '../lib/supabase'
+import { useData } from '../hooks/useData'
+import type { Agendamento, ServicoItem } from '../lib/types'
+import { brl, cn, hora } from '../lib/utils'
+import { Button, Sheet, useToast } from './ui'
+
+/**
+ * Ordem de chegada: o cliente chegou sem hora marcada.
+ * Escolhe o serviço → entra na agenda como "Cliente N" na hora em que chegou (sem trava de horário).
+ */
+export default function Chegada({ open, onClose, onCriado }: { open: boolean; onClose: () => void; onCriado?: (a: Agendamento) => void }) {
+  const { servicos, atualizar } = useData()
+  const toast = useToast()
+  const [sel, setSel] = useState<ServicoItem[]>([])
+  const [salvando, setSalvando] = useState(false)
+
+  useEffect(() => { if (open) setSel([]) }, [open])
+
+  const ativos = servicos.filter((s) => s.ativo)
+  const combos = ativos.filter((s) => s.combo_itens)
+  const simples = ativos.filter((s) => !s.combo_itens)
+  const total = sel.reduce((t, s) => t + Number(s.preco), 0)
+
+  const toggle = (s: typeof ativos[number]) => {
+    const item = { id: s.id, nome: s.nome, preco: Number(s.preco), duracao_min: s.duracao_min }
+    setSel((l) => (l.some((x) => x.id === s.id) ? l.filter((x) => x.id !== s.id) : [...l, item]))
+  }
+
+  async function registrar() {
+    if (!sel.length) return toast('Escolha o serviço', 'erro')
+    setSalvando(true)
+    const { data, error } = await supabase.rpc('registrar_chegada', { p_servicos: sel })
+    setSalvando(false)
+    if (error) return toast(erroAmigavel(error), 'erro')
+    const ag = data as Agendamento
+    toast(`${ag.cliente_nome} na fila · chegou às ${hora(ag.inicio)}`)
+    atualizar()
+    onCriado?.(ag)
+    onClose()
+  }
+
+  const Botao = ({ s, combo }: { s: typeof ativos[number]; combo?: boolean }) => {
+    const on = sel.some((x) => x.id === s.id)
+    return (
+      <button
+        onClick={() => toggle(s)}
+        className={cn('rounded-2xl border p-4 text-left transition active:scale-[.98]',
+          on ? 'border-gold-500 bg-gold-500/15' : combo ? 'border-gold-500/30 bg-ink-800' : 'border-ink-600 bg-ink-800')}
+      >
+        <p className={cn('font-semibold', on && 'text-gold-300')}>{on && '✓ '}{s.nome}</p>
+        <p className="text-sm text-ink-300 mt-0.5">{brl(s.preco)}</p>
+      </button>
+    )
+  }
+
+  return (
+    <Sheet
+      open={open} onClose={onClose} title="Ordem de chegada"
+      footer={
+        <div className="flex items-center gap-3">
+          <div className="flex-1">
+            <p className="text-xs text-ink-400">Entra na agenda agora, às {hora(new Date())}</p>
+            <p className="font-display text-xl font-bold gold-text">{brl(total)}</p>
+          </div>
+          <Button size="lg" onClick={registrar} loading={salvando} disabled={!sel.length}>
+            <UserPlus2 className="h-5 w-5" /> Registrar
+          </Button>
+        </div>
+      }
+    >
+      <p className="text-sm text-ink-300 mb-4">Qual trabalho vai ser feito? O cliente entra como <b className="text-neutral-100">Cliente 1, 2, 3…</b> do dia.</p>
+      {ativos.length === 0 ? (
+        <p className="text-sm text-ink-300">Cadastre seus serviços em <b>Serviços e combos</b> primeiro.</p>
+      ) : (
+        <div className="space-y-4">
+          <div className="grid grid-cols-2 gap-2">
+            {simples.map((s) => <Botao key={s.id} s={s} />)}
+          </div>
+          {combos.length > 0 && (
+            <div>
+              <p className="label flex items-center gap-1.5"><Layers className="h-3.5 w-3.5 text-gold-400" /> Combos</p>
+              <div className="grid grid-cols-2 gap-2">
+                {combos.map((s) => <Botao key={s.id} s={s} combo />)}
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+    </Sheet>
+  )
+}

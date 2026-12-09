@@ -1,6 +1,6 @@
 export type Role = 'admin' | 'barbeiro'
 export type StatusPerfil = 'pendente' | 'aprovado' | 'recusado'
-export type StatusAg = 'agendado' | 'confirmado' | 'concluido' | 'cancelado' | 'faltou'
+export type StatusAg = 'agendado' | 'confirmado' | 'aguardando' | 'atendendo' | 'concluido' | 'cancelado' | 'faltou'
 
 export interface Profile {
   id: string
@@ -70,6 +70,9 @@ export interface Agendamento {
   observacoes: string | null
   concluido_em: string | null
   lembrete_enviado_em: string | null
+  ordem_chegada: boolean
+  numero_chegada: number | null
+  iniciado_em: string | null
   confirmado_whatsapp_em: string | null
 }
 

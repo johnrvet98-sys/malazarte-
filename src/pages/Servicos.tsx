@@ -1,5 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Scissors, Clock, Sparkles, Layers, BadgePercent, Check } from 'lucide-react'
+import { Plus, Scissors, Clock, Sparkles, Layers, BadgePercent, Check, Timer } from 'lucide-react'
+import { subDays } from 'date-fns'
+import { useAuth } from '../hooks/useAuth'
 import { supabase, erroAmigavel } from '../lib/supabase'
 import { useData } from '../hooks/useData'
 import type { Servico, ServicoItem } from '../lib/types'
@@ -23,6 +25,44 @@ const somaPreco = (l: ServicoItem[]) => l.reduce((t, x) => t + Number(x.preco), 
 const somaDur = (l: ServicoItem[]) => l.reduce((t, x) => t + x.duracao_min, 0)
 
 type Aba = 'servicos' | 'combos'
+type Medias = Record<string, { min: number; n: number }>
+
+/** Tempo médio REAL de cada serviço, medido nos atendimentos finalizados (começo → fim) dos últimos 120 dias */
+function useTemposMedios(): Medias {
+  const { profile } = useAuth()
+  const { versao } = useData()
+  const [m, setM] = useState<Medias>({})
+  useEffect(() => {
+    if (!profile) return
+    supabase.from('agendamentos').select('servicos,inicio,iniciado_em,fim')
+      .eq('barbeiro_id', profile.id).eq('status', 'concluido').not('iniciado_em', 'is', null)
+      .gte('inicio', subDays(new Date(), 120).toISOString())
+      .then(({ data }) => {
+        const acc: Record<string, number[]> = {}
+        for (const a of data || []) {
+          const itens = (a.servicos || []) as ServicoItem[]
+          if (itens.length !== 1) continue // só atendimentos de um serviço (ou um combo) para medir certo
+          const min = (new Date(a.fim).getTime() - new Date(a.iniciado_em).getTime()) / 60000
+          if (min < 3 || min > 300) continue // ignora registros esquecidos abertos
+          ;(acc[itens[0].id] ||= []).push(min)
+        }
+        const out: Medias = {}
+        for (const [id, l] of Object.entries(acc)) out[id] = { min: Math.round(l.reduce((t, x) => t + x, 0) / l.length), n: l.length }
+        setM(out)
+      })
+  }, [profile, versao])
+  return m
+}
+
+function MediaReal({ m, previsto }: { m?: { min: number; n: number }; previsto: number }) {
+  if (!m) return <p className="text-[11px] text-ink-500 mt-2 flex items-center gap-1"><Timer className="h-3 w-3" /> Tempo real: ainda sem medições</p>
+  const dif = m.min - previsto
+  return (
+    <p className={cn('text-[11px] mt-2 flex items-center gap-1', Math.abs(dif) <= 5 ? 'text-emerald-300' : 'text-orange-300')}>
+      <Timer className="h-3 w-3" /> Tempo real: {m.min} min em média ({m.n} atend.){Math.abs(dif) > 5 && ` · ${dif > 0 ? '+' : ''}${dif} min do previsto`}
+    </p>
+  )
+}
 
 export default function Servicos() {
   const { servicos, atualizar } = useData()
@@ -30,6 +70,7 @@ export default function Servicos() {
   const [aba, setAba] = useState<Aba>('servicos')
   const [form, setForm] = useState<Partial<Servico> | null>(null)
   const [combo, setCombo] = useState<Partial<Servico> | null>(null)
+  const medias = useTemposMedios()
 
   const simples = servicos.filter((s) => !s.combo_itens)
   const combos = servicos.filter((s) => s.combo_itens)
@@ -73,6 +114,7 @@ export default function Servicos() {
                     <span className="text-sm text-ink-300 flex items-center gap-1"><Clock className="h-3.5 w-3.5" /> {s.duracao_min} min</span>
                     <span className="font-display text-xl font-bold gold-text">{brl(s.preco)}</span>
                   </div>
+                  <MediaReal m={medias[s.id]} previsto={s.duracao_min} />
                 </button>
               ))}
             </div>
@@ -118,6 +160,7 @@ export default function Servicos() {
                         <span className="font-display text-xl font-bold gold-text">{brl(c.preco)}</span>
                       </span>
                     </div>
+                    <MediaReal m={medias[c.id]} previsto={c.duracao_min} />
                   </button>
                 )
               })}
@@ -126,13 +169,13 @@ export default function Servicos() {
         </>
       )}
 
-      <FormServico valor={form} onClose={() => setForm(null)} />
-      <FormCombo valor={combo} servicos={simples.filter((s) => s.ativo)} onClose={() => setCombo(null)} />
+      <FormServico valor={form} media={form?.id ? medias[form.id] : undefined} onClose={() => setForm(null)} />
+      <FormCombo valor={combo} media={combo?.id ? medias[combo.id] : undefined} servicos={simples.filter((s) => s.ativo)} onClose={() => setCombo(null)} />
     </div>
   )
 }
 
-function FormServico({ valor, onClose }: { valor: Partial<Servico> | null; onClose: () => void }) {
+function FormServico({ valor, media, onClose }: { valor: Partial<Servico> | null; media?: { min: number; n: number }; onClose: () => void }) {
   const { atualizar } = useData()
   const toast = useToast()
   const [s, setS] = useState<Partial<Servico>>({})
@@ -167,10 +210,15 @@ function FormServico({ valor, onClose }: { valor: Partial<Servico> | null; onClo
         <div>
           <span className="label">Duração</span>
           <div className="flex flex-wrap gap-2">
-            {DURACOES.map((d) => (
+            {[...new Set([...DURACOES, ...(s.duracao_min ? [s.duracao_min] : [])])].sort((a, b) => a - b).map((d) => (
               <button key={d} className={cn('chip', s.duracao_min === d && 'chip-on')} onClick={() => setS({ ...s, duracao_min: d })}>{d} min</button>
             ))}
           </div>
+          {media && media.min !== s.duracao_min && (
+            <button className="mt-2 text-sm text-orange-300 flex items-center gap-1.5" onClick={() => setS({ ...s, duracao_min: Math.max(5, media.min) })}>
+              <Timer className="h-4 w-4" /> Usar o tempo real medido: {media.min} min ({media.n} atend.)
+            </button>
+          )}
         </div>
         <label className="flex items-center justify-between rounded-xl bg-ink-800 px-4 py-3">
           <span className="text-sm">Disponível para agendar</span>
@@ -182,7 +230,7 @@ function FormServico({ valor, onClose }: { valor: Partial<Servico> | null; onClo
   )
 }
 
-function FormCombo({ valor, servicos, onClose }: { valor: Partial<Servico> | null; servicos: Servico[]; onClose: () => void }) {
+function FormCombo({ valor, media, servicos, onClose }: { valor: Partial<Servico> | null; media?: { min: number; n: number }; servicos: Servico[]; onClose: () => void }) {
   const { atualizar } = useData()
   const toast = useToast()
   const [nome, setNome] = useState('')
@@ -284,10 +332,15 @@ function FormCombo({ valor, servicos, onClose }: { valor: Partial<Servico> | nul
         <div>
           <span className="label">Duração {durSoma > 0 && <span className="normal-case text-ink-400">(soma: {durSoma} min)</span>}</span>
           <div className="flex flex-wrap gap-2">
-            {[...new Set([durSoma, ...DURACOES])].filter(Boolean).sort((a, b) => a - b).map((d) => (
+            {[...new Set([durSoma, ...DURACOES, ...(dur ? [dur] : [])])].filter(Boolean).sort((a, b) => a - b).map((d) => (
               <button key={d} className={cn('chip', duracao === d && 'chip-on')} onClick={() => setDur(d)}>{d} min</button>
             ))}
           </div>
+          {media && media.min !== duracao && (
+            <button className="mt-2 text-sm text-orange-300 flex items-center gap-1.5" onClick={() => setDur(Math.max(5, media.min))}>
+              <Timer className="h-4 w-4" /> Usar o tempo real medido: {media.min} min ({media.n} atend.)
+            </button>
+          )}
         </div>
 
         <label className="flex items-center justify-between rounded-xl bg-ink-800 px-4 py-3">

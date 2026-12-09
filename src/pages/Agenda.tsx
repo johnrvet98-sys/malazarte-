@@ -8,7 +8,7 @@ import { useAuth } from '../hooks/useAuth'
 import { useData } from '../hooks/useData'
 import { useAcoes } from '../components/Acoes'
 import type { AgendaItem, Agendamento } from '../lib/types'
-import { brl, cn, fmt, hora, minutosDe, STATUS, totalAgendamento } from '../lib/utils'
+import { brl, cn, emAberto, fmt, hora, minutosDe, STATUS, totalAgendamento } from '../lib/utils'
 import { Avatar, Button, Segmented, useToast } from '../components/ui'
 
 type Modo = 'grade' | 'moderna'
@@ -168,7 +168,7 @@ function Lista({ dia, meus, agora }: { dia: Date; meus: Agendamento[]; agora: Da
 function CartaoAg({ a, agora }: { a: Agendamento; agora: Date }) {
   const acoes = useAcoes()
   const st = STATUS[a.status]
-  const agoraNaCadeira = new Date(a.inicio) <= agora && new Date(a.fim) > agora && (a.status === 'agendado' || a.status === 'confirmado')
+  const agoraNaCadeira = a.status === 'atendendo' || (new Date(a.inicio) <= agora && new Date(a.fim) > agora && (a.status === 'agendado' || a.status === 'confirmado'))
   const apagado = a.status === 'cancelado' || a.status === 'faltou'
   return (
     <button
@@ -187,13 +187,14 @@ function CartaoAg({ a, agora }: { a: Agendamento; agora: Date }) {
       <div className="flex-1 min-w-0">
         <p className={cn('font-semibold truncate', apagado && 'line-through')}>{a.cliente_nome}</p>
         <p className="text-sm text-ink-300 truncate">{a.servico_nome}</p>
-        <span className={cn('inline-block mt-1.5 text-[11px] px-2 py-0.5 rounded-full border', st.cor)}>
+        <span className={cn('inline-block mt-1.5 text-[11px] px-2 py-0.5 rounded-full border', agoraNaCadeira ? STATUS.atendendo.cor : st.cor)}>
           {agoraNaCadeira ? 'Na cadeira' : st.label}
         </span>
+        {a.ordem_chegada && <span className="inline-block mt-1.5 ml-1.5 text-[11px] px-2 py-0.5 rounded-full border border-ink-600 text-ink-300">Chegada nº {a.numero_chegada}</span>}
       </div>
       <div className="flex flex-col items-end justify-between">
         <span className="font-semibold tabular-nums">{brl(totalAgendamento(a))}</span>
-        {(a.status === 'agendado' || a.status === 'confirmado') && (
+        {emAberto(a.status) && (
           <span
             role="button" tabIndex={0}
             onClick={(e) => { e.stopPropagation(); acoes.fechar(a) }}

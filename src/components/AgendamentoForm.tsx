@@ -54,7 +54,7 @@ export default function AgendamentoForm({ opts, onClose }: { opts: NovoOpts | nu
     supabase.from('agendamentos').select('id,inicio,fim,status')
       .eq('barbeiro_id', profile.id)
       .gte('inicio', startOfDay(d).toISOString()).lte('inicio', endOfDay(d).toISOString())
-      .in('status', ['agendado', 'confirmado', 'concluido'])
+      .in('status', ['agendado', 'confirmado', 'aguardando', 'atendendo', 'concluido'])
       .then(({ data }) => {
         setOcupados((data || []).filter((a) => a.id !== ed?.id).map((a) => {
           const i = new Date(a.inicio), f = new Date(a.fim)

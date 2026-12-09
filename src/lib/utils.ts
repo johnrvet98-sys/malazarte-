@@ -41,10 +41,20 @@ export const minutosDe = (t: string) => {
 export const STATUS: Record<StatusAg, { label: string; cor: string; dot: string }> = {
   agendado: { label: 'Agendado', cor: 'text-sky-300 bg-sky-500/10 border-sky-500/30', dot: 'bg-sky-400' },
   confirmado: { label: 'Confirmado', cor: 'text-gold-300 bg-gold-500/10 border-gold-500/30', dot: 'bg-gold-400' },
+  aguardando: { label: 'Na fila', cor: 'text-violet-300 bg-violet-500/10 border-violet-500/30', dot: 'bg-violet-400' },
+  atendendo: { label: 'Na cadeira', cor: 'text-orange-300 bg-orange-500/10 border-orange-500/30', dot: 'bg-orange-400' },
   concluido: { label: 'Concluído', cor: 'text-emerald-300 bg-emerald-500/10 border-emerald-500/30', dot: 'bg-emerald-400' },
   cancelado: { label: 'Cancelado', cor: 'text-ink-300 bg-ink-700 border-ink-600', dot: 'bg-ink-400' },
   faltou: { label: 'Faltou', cor: 'text-rose-300 bg-rose-500/10 border-rose-500/30', dot: 'bg-rose-400' },
 }
+
+/** Atendimentos ainda em aberto (a receber) */
+export const ABERTOS: StatusAg[] = ['agendado', 'confirmado', 'aguardando', 'atendendo']
+export const emAberto = (s: StatusAg) => ABERTOS.includes(s)
+
+/** minutos entre duas datas */
+export const minutosEntre = (a: Date | string, b: Date | string) => Math.max(0, Math.round((new Date(b).getTime() - new Date(a).getTime()) / 60000))
+export const duracaoTexto = (m: number) => (m < 60 ? `${m} min` : `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}`)
 
 export const FORMAS = ['Pix', 'Dinheiro', 'Débito', 'Crédito'] as const
 

@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { differenceInDays, differenceInMinutes, endOfDay, startOfDay, startOfWeek, subDays } from 'date-fns'
 import {
   Plus, CalendarClock, Wallet, TrendingUp, Scissors, AlertTriangle, Cake, MessageCircle, ShieldCheck,
-  ChevronRight, Receipt, Coffee, UserRoundX,
+  ChevronRight, Receipt, Coffee, UserRoundX, UserPlus2, CalendarPlus, Users, Timer, Play, Check,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
@@ -11,7 +11,7 @@ import { useData } from '../hooks/useData'
 import { useAcoes } from '../components/Acoes'
 import { useWhatsApp } from '../hooks/useWhatsApp'
 import type { Agendamento, VendaProduto } from '../lib/types'
-import { brl, cn, fmt, hora, saudacao, STATUS, totalAgendamento, waLink } from '../lib/utils'
+import { brl, cn, duracaoTexto, emAberto, fmt, hora, minutosEntre, saudacao, STATUS, totalAgendamento } from '../lib/utils'
 import { Button, Carregando } from '../components/ui'
 
 export default function Inicio() {
@@ -56,11 +56,14 @@ export default function Inicio() {
   }, [profile, isAdmin, versao])
 
   const ativos = (hoje || []).filter((a) => a.status !== 'cancelado')
-  const proximo = ativos.find((a) => (a.status === 'agendado' || a.status === 'confirmado') && new Date(a.fim) > agora)
-  const emAndamento = proximo && new Date(proximo.inicio) <= agora
+  const naCadeira = ativos.find((a) => a.status === 'atendendo')
+  const fila = ativos.filter((a) => a.ordem_chegada && (a.status === 'aguardando' || a.status === 'atendendo'))
+    .sort((a, b) => (a.numero_chegada || 0) - (b.numero_chegada || 0))
+  const proximo = naCadeira || ativos.find((a) => (a.status === 'agendado' || a.status === 'confirmado') && new Date(a.fim) > agora)
+  const emAndamento = proximo && (proximo.status === 'atendendo' || new Date(proximo.inicio) <= agora)
   const faturadoHoje = ativos.filter((a) => a.status === 'concluido').reduce((s, a) => s + totalAgendamento(a), 0)
     + vendasHoje.reduce((s, v) => s + v.quantidade * Number(v.preco_unit), 0)
-  const previstoHoje = ativos.filter((a) => a.status === 'agendado' || a.status === 'confirmado').reduce((s, a) => s + totalAgendamento(a), 0)
+  const previstoHoje = ativos.filter((a) => emAberto(a.status)).reduce((s, a) => s + totalAgendamento(a), 0)
 
   // janelas livres hoje (>= 30 min) — oportunidade de encaixe
   const janelas = useMemo(() => {
@@ -109,7 +112,20 @@ export default function Inicio() {
           <p className="text-sm text-ink-300 first-letter:uppercase">{fmt(agora, "EEEE, dd 'de' MMMM")}</p>
           <h1 className="font-display text-2xl sm:text-3xl font-bold">{saudacao()}, <span className="gold-text">{profile?.nome.split(' ')[0]}</span></h1>
         </div>
-        <Button onClick={() => acoes.novo()} className="hidden sm:inline-flex"><Plus className="h-5 w-5" /> Agendar</Button>
+      </div>
+
+      {/* Ações rápidas */}
+      <div className="grid grid-cols-2 gap-3">
+        <button onClick={() => acoes.chegada()} className="gold-bg text-ink-950 shadow-gold rounded-2xl p-4 text-left active:scale-[.98] transition">
+          <UserPlus2 className="h-6 w-6" />
+          <p className="font-display text-lg font-bold mt-2 leading-tight">Ordem de chegada</p>
+          <p className="text-xs text-ink-950/70">Cliente chegou sem hora marcada</p>
+        </button>
+        <button onClick={() => acoes.novo()} className="card rounded-2xl p-4 text-left hover:border-gold-500/50 active:scale-[.98] transition">
+          <CalendarPlus className="h-6 w-6 text-gold-400" />
+          <p className="font-display text-lg font-bold mt-2 leading-tight">Agendar horário</p>
+          <p className="text-xs text-ink-400">Marcar para outro momento</p>
+        </button>
       </div>
 
       {wa.configurado && wa.status !== 'conectado' && (
@@ -134,17 +150,19 @@ export default function Inicio() {
         {proximo ? (
           <div className="relative">
             <p className="text-xs uppercase tracking-[.2em] text-gold-400 font-semibold">
-              {emAndamento ? 'Na cadeira agora' : `Próximo · em ${tempoAte(agora, new Date(proximo.inicio))}`}
+              {proximo.status === 'atendendo' && proximo.iniciado_em
+                ? `Na cadeira · há ${duracaoTexto(minutosEntre(proximo.iniciado_em, agora))}`
+                : emAndamento ? 'Na cadeira agora' : `Próximo · em ${tempoAte(agora, new Date(proximo.inicio))}`}
             </p>
             <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
               <div>
                 <p className="font-display text-3xl font-bold">{proximo.cliente_nome}</p>
-                <p className="text-ink-300 mt-0.5">{proximo.servico_nome} · {hora(proximo.inicio)}–{hora(proximo.fim)}</p>
+                <p className="text-ink-300 mt-0.5">{proximo.servico_nome} · {proximo.ordem_chegada ? `chegou às ${hora(proximo.inicio)}` : `${hora(proximo.inicio)}–${hora(proximo.fim)}`}</p>
               </div>
               <p className="font-display text-2xl font-bold gold-text">{brl(totalAgendamento(proximo))}</p>
             </div>
             <div className="mt-4 flex flex-wrap gap-2">
-              <Button onClick={() => acoes.fechar(proximo)}><Receipt className="h-4 w-4" /> Fechar atendimento</Button>
+              <Button onClick={() => acoes.fechar(proximo)}><Receipt className="h-4 w-4" /> {proximo.ordem_chegada ? 'Finalizar e receber' : 'Fechar atendimento'}</Button>
               <Button variant="outline" onClick={() => acoes.abrir(proximo)}>Detalhes</Button>
               {(() => {
                 const tel = clientes.find((c) => c.id === proximo.cliente_id)?.telefone
@@ -162,6 +180,41 @@ export default function Inicio() {
           </div>
         )}
       </div>
+
+      {/* Fila da ordem de chegada */}
+      {fila.length > 0 && (
+        <section className="card p-4 sm:p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-display text-lg font-semibold flex items-center gap-2"><Users className="h-5 w-5 text-gold-400" /> Fila de chegada</h2>
+            <button className="text-sm text-gold-400 flex items-center gap-1" onClick={() => acoes.chegada()}><Plus className="h-4 w-4" /> Chegou mais um</button>
+          </div>
+          <ul className="space-y-2">
+            {fila.map((a) => {
+              const cadeira = a.status === 'atendendo'
+              const desde = cadeira ? a.iniciado_em || a.inicio : a.inicio
+              return (
+                <li key={a.id} className={cn('flex items-center gap-3 rounded-2xl border p-3', cadeira ? 'border-orange-500/40 bg-orange-500/5' : 'border-ink-700 bg-ink-800/60')}>
+                  <div className={cn('h-11 w-11 shrink-0 rounded-xl grid place-items-center font-display text-lg font-bold', cadeira ? 'bg-orange-500/20 text-orange-300' : 'bg-violet-500/15 text-violet-300')}>
+                    {a.numero_chegada}
+                  </div>
+                  <button className="flex-1 min-w-0 text-left" onClick={() => acoes.abrir(a)}>
+                    <p className="font-semibold truncate">{a.cliente_nome} <span className="font-normal text-ink-400">· {a.servico_nome}</span></p>
+                    <p className={cn('text-xs flex items-center gap-1', cadeira ? 'text-orange-300' : 'text-ink-400')}>
+                      <Timer className="h-3.5 w-3.5" />
+                      {cadeira ? `Na cadeira há ${duracaoTexto(minutosEntre(desde, agora))}` : `Chegou ${hora(a.inicio)} · esperando ${duracaoTexto(minutosEntre(desde, agora))}`}
+                    </p>
+                  </button>
+                  {cadeira ? (
+                    <Button size="sm" onClick={() => acoes.fechar(a)}><Check className="h-4 w-4" /> Finalizar</Button>
+                  ) : (
+                    <Button size="sm" variant="outline" onClick={() => acoes.comecar(a)}><Play className="h-4 w-4" /> Começar</Button>
+                  )}
+                </li>
+              )
+            })}
+          </ul>
+        </section>
+      )}
 
       {/* Números */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
@@ -251,10 +304,6 @@ export default function Inicio() {
         </aside>
       </div>
 
-      {/* Botão flutuante no celular */}
-      <button onClick={() => acoes.novo()} className="sm:hidden fixed right-4 bottom-6 z-20 h-14 w-14 rounded-full gold-bg text-ink-950 shadow-gold grid place-items-center" aria-label="Novo agendamento">
-        <Plus className="h-7 w-7" />
-      </button>
     </div>
   )
 }
