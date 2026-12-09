@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react'
-import { UserPlus2, Layers } from 'lucide-react'
+import { UserPlus2, Layers, X } from 'lucide-react'
 import { supabase, erroAmigavel } from '../lib/supabase'
 import { useData } from '../hooks/useData'
-import type { Agendamento, ServicoItem } from '../lib/types'
+import type { Agendamento, Cliente, ServicoItem } from '../lib/types'
 import { brl, cn, hora } from '../lib/utils'
 import { Button, Sheet, useToast } from './ui'
 
@@ -11,12 +11,17 @@ import { Button, Sheet, useToast } from './ui'
  * Escolhe o serviço → entra na agenda como "Cliente N" na hora em que chegou (sem trava de horário).
  */
 export default function Chegada({ open, onClose, onCriado }: { open: boolean; onClose: () => void; onCriado?: (a: Agendamento) => void }) {
-  const { servicos, atualizar } = useData()
+  const { servicos, clientes, atualizar } = useData()
   const toast = useToast()
   const [sel, setSel] = useState<ServicoItem[]>([])
   const [salvando, setSalvando] = useState(false)
+  const [nome, setNome] = useState('')
+  const [cliente, setCliente] = useState<Cliente | null>(null)
 
-  useEffect(() => { if (open) setSel([]) }, [open])
+  useEffect(() => { if (open) { setSel([]); setNome(''); setCliente(null) } }, [open])
+  const sugestoes = nome.trim().length >= 2 && !cliente
+    ? clientes.filter((c) => c.nome.toLowerCase().includes(nome.trim().toLowerCase())).slice(0, 4)
+    : []
 
   const ativos = servicos.filter((s) => s.ativo)
   const combos = ativos.filter((s) => s.combo_itens)
@@ -31,7 +36,7 @@ export default function Chegada({ open, onClose, onCriado }: { open: boolean; on
   async function registrar() {
     if (!sel.length) return toast('Escolha o serviço', 'erro')
     setSalvando(true)
-    const { data, error } = await supabase.rpc('registrar_chegada', { p_servicos: sel })
+    const { data, error } = await supabase.rpc('registrar_chegada', { p_servicos: sel, p_cliente: cliente?.id ?? null, p_nome: nome.trim() || null })
     setSalvando(false)
     if (error) return toast(erroAmigavel(error), 'erro')
     const ag = data as Agendamento
@@ -70,7 +75,24 @@ export default function Chegada({ open, onClose, onCriado }: { open: boolean; on
         </div>
       }
     >
-      <p className="text-sm text-ink-300 mb-4">Qual trabalho vai ser feito? O cliente entra como <b className="text-neutral-100">Cliente 1, 2, 3…</b> do dia.</p>
+      <div className="mb-5">
+        <span className="label">Nome do cliente <span className="normal-case text-ink-400">(opcional)</span></span>
+        {cliente ? (
+          <div className="flex items-center justify-between rounded-xl border border-gold-500/40 bg-gold-500/10 px-3.5 py-2.5">
+            <span className="font-medium">{cliente.nome}</span>
+            <button onClick={() => { setCliente(null); setNome('') }} className="text-ink-300" aria-label="Tirar cliente"><X className="h-4 w-4" /></button>
+          </div>
+        ) : (
+          <input className="input" placeholder="Deixe em branco para Cliente 1, 2, 3…" value={nome} onChange={(e) => setNome(e.target.value)} />
+        )}
+        {sugestoes.length > 0 && (
+          <div className="flex flex-wrap gap-2 mt-2">
+            <span className="text-xs text-ink-400 self-center">Já é cliente?</span>
+            {sugestoes.map((c) => <button key={c.id} className="chip !py-1 text-sm" onClick={() => setCliente(c)}>{c.nome}</button>)}
+          </div>
+        )}
+      </div>
+      <p className="label">Qual trabalho vai ser feito?</p>
       {ativos.length === 0 ? (
         <p className="text-sm text-ink-300">Cadastre seus serviços em <b>Serviços e combos</b> primeiro.</p>
       ) : (
