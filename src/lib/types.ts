@@ -1,0 +1,95 @@
+export type Role = 'admin' | 'barbeiro'
+export type StatusPerfil = 'pendente' | 'aprovado' | 'recusado'
+export type StatusAg = 'agendado' | 'confirmado' | 'concluido' | 'cancelado' | 'faltou'
+
+export interface Profile {
+  id: string
+  nome: string
+  telefone: string | null
+  role: Role
+  status: StatusPerfil
+  cor: string
+  hora_inicio: string
+  hora_fim: string
+  wa_lembrete_ativo: boolean
+  wa_lembrete_min: number
+  wa_msg_lembrete: string | null
+  created_at: string
+}
+
+export interface Cliente {
+  id: string
+  barbeiro_id: string
+  nome: string
+  telefone: string | null
+  aniversario: string | null
+  observacoes: string | null
+  created_at: string
+}
+
+export interface Servico {
+  id: string
+  barbeiro_id: string
+  nome: string
+  preco: number
+  duracao_min: number
+  ativo: boolean
+}
+
+export interface ServicoItem {
+  id: string
+  nome: string
+  preco: number
+  duracao_min: number
+}
+
+export interface Produto {
+  id: string
+  nome: string
+  categoria: string | null
+  preco: number
+  quantidade: number
+  estoque_minimo: number
+  ativo: boolean
+}
+
+export interface Agendamento {
+  id: string
+  barbeiro_id: string
+  cliente_id: string | null
+  cliente_nome: string
+  servicos: ServicoItem[]
+  servico_nome: string
+  valor_servico: number
+  desconto: number
+  inicio: string
+  fim: string
+  status: StatusAg
+  forma_pagamento: string | null
+  observacoes: string | null
+  concluido_em: string | null
+  lembrete_enviado_em: string | null
+  confirmado_whatsapp_em: string | null
+}
+
+export interface VendaProduto {
+  id: string
+  agendamento_id: string | null
+  cliente_id: string | null
+  cliente_nome: string | null
+  produto_nome: string
+  quantidade: number
+  preco_unit: number
+  forma_pagamento: string | null
+  created_at: string
+}
+
+export interface AgendaItem {
+  id: string
+  barbeiro_id: string
+  cliente_nome: string
+  servico_nome: string
+  inicio: string
+  fim: string
+  status: StatusAg
+}

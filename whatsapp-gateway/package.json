@@ -1,0 +1,20 @@
+{
+  "name": "malazarte-whatsapp-gateway",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "WhatsApp por QR Code da Malazarte: uma conexão por barbeiro, lembretes automáticos e confirmação por resposta.",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "7.0.0-rc14",
+    "express": "5.1.0",
+    "pino": "10.4.0",
+    "qrcode": "1.5.4"
+  }
+}

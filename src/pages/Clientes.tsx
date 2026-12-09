@@ -1,0 +1,189 @@
+import { useEffect, useMemo, useState } from 'react'
+import { differenceInDays } from 'date-fns'
+import { Search, UserPlus, Users, MessageCircle, CalendarPlus, ShoppingBag, Pencil, Trash2 } from 'lucide-react'
+import { supabase, erroAmigavel } from '../lib/supabase'
+import { useData } from '../hooks/useData'
+import { useAcoes } from '../components/Acoes'
+import type { Agendamento, Cliente, VendaProduto } from '../lib/types'
+import { brl, cn, fmt, mascaraTelefone, STATUS, totalAgendamento, waLink } from '../lib/utils'
+import { Avatar, Button, Carregando, Field, PageHeader, Sheet, Vazio, useToast } from '../components/ui'
+
+export default function Clientes() {
+  const { clientes } = useData()
+  const [busca, setBusca] = useState('')
+  const [form, setForm] = useState<Partial<Cliente> | null>(null)
+  const [ver, setVer] = useState<Cliente | null>(null)
+
+  const lista = useMemo(() => {
+    const b = busca.toLowerCase()
+    return clientes.filter((c) => !b || c.nome.toLowerCase().includes(b) || (c.telefone || '').includes(b))
+  }, [clientes, busca])
+
+  // agrupa por letra
+  const grupos = useMemo(() => {
+    const m = new Map<string, Cliente[]>()
+    for (const c of lista) { const l = c.nome[0]?.toUpperCase() || '#'; m.set(l, [...(m.get(l) || []), c]) }
+    return [...m.entries()]
+  }, [lista])
+
+  return (
+    <div>
+      <PageHeader
+        titulo="Meus clientes" sub={`${clientes.length} cadastrados`}
+        acao={<Button onClick={() => setForm({})}><UserPlus className="h-5 w-5" /> <span className="hidden sm:inline">Novo cliente</span></Button>}
+      />
+      <div className="relative mb-4">
+        <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-400" />
+        <input className="input pl-10" placeholder="Buscar por nome ou telefone" value={busca} onChange={(e) => setBusca(e.target.value)} />
+      </div>
+
+      {clientes.length === 0 ? (
+        <Vazio icon={<Users />} titulo="Nenhum cliente ainda" texto="Cadastre aqui ou direto na hora de agendar." acao={<Button onClick={() => setForm({})}>Cadastrar cliente</Button>} />
+      ) : (
+        <div className="space-y-4">
+          {grupos.map(([letra, cs]) => (
+            <div key={letra}>
+              <p className="text-xs font-bold text-gold-500 mb-1.5 px-1">{letra}</p>
+              <div className="card divide-y divide-ink-700">
+                {cs.map((c) => (
+                  <button key={c.id} onClick={() => setVer(c)} className="w-full flex items-center gap-3 px-4 py-3 text-left hover:bg-ink-800 first:rounded-t-2xl last:rounded-b-2xl">
+                    <Avatar nome={c.nome} cor="#2a2a2a" />
+                    <div className="flex-1 min-w-0">
+                      <p className="font-medium truncate">{c.nome}</p>
+                      <p className="text-xs text-ink-400">{c.telefone || 'sem telefone'}</p>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      <FormCliente valor={form} onClose={() => setForm(null)} />
+      <FichaCliente cliente={ver} onClose={() => setVer(null)} onEditar={(c) => { setVer(null); setForm(c) }} />
+    </div>
+  )
+}
+
+function FormCliente({ valor, onClose }: { valor: Partial<Cliente> | null; onClose: () => void }) {
+  const { atualizar } = useData()
+  const toast = useToast()
+  const [c, setC] = useState<Partial<Cliente>>({})
+  const [salvando, setSalvando] = useState(false)
+  useEffect(() => { if (valor) setC(valor) }, [valor])
+
+  async function salvar() {
+    if (!c.nome?.trim()) return toast('Informe o nome', 'erro')
+    setSalvando(true)
+    const dados = { nome: c.nome.trim(), telefone: c.telefone || null, aniversario: c.aniversario || null, observacoes: c.observacoes || null }
+    const { error } = c.id ? await supabase.from('clientes').update(dados).eq('id', c.id) : await supabase.from('clientes').insert(dados)
+    setSalvando(false)
+    if (error) return toast(erroAmigavel(error), 'erro')
+    toast('Cliente salvo'); atualizar(); onClose()
+  }
+
+  return (
+    <Sheet open={!!valor} onClose={onClose} title={c.id ? 'Editar cliente' : 'Novo cliente'}
+      footer={<Button className="w-full" size="lg" onClick={salvar} loading={salvando}>Salvar</Button>}>
+      <div className="space-y-3">
+        <Field label="Nome"><input className="input" autoFocus value={c.nome || ''} onChange={(e) => setC({ ...c, nome: e.target.value })} /></Field>
+        <Field label="WhatsApp"><input className="input" inputMode="tel" value={c.telefone || ''} onChange={(e) => setC({ ...c, telefone: mascaraTelefone(e.target.value) })} /></Field>
+        <Field label="Aniversário"><input className="input" type="date" value={c.aniversario || ''} onChange={(e) => setC({ ...c, aniversario: e.target.value })} /></Field>
+        <Field label="Preferências"><textarea className="input min-h-[80px]" placeholder="Ex.: degradê na 1, não gosta de navalha" value={c.observacoes || ''} onChange={(e) => setC({ ...c, observacoes: e.target.value })} /></Field>
+      </div>
+    </Sheet>
+  )
+}
+
+function FichaCliente({ cliente, onClose, onEditar }: { cliente: Cliente | null; onClose: () => void; onEditar: (c: Cliente) => void }) {
+  const { versao, atualizar } = useData()
+  const acoes = useAcoes()
+  const toast = useToast()
+  const [ags, setAgs] = useState<Agendamento[] | null>(null)
+  const [vendas, setVendas] = useState<VendaProduto[]>([])
+
+  useEffect(() => {
+    if (!cliente) return
+    setAgs(null)
+    Promise.all([
+      supabase.from('agendamentos').select('*').eq('cliente_id', cliente.id).order('inicio', { ascending: false }).limit(50),
+      supabase.from('vendas_produtos').select('*').eq('cliente_id', cliente.id).order('created_at', { ascending: false }).limit(50),
+    ]).then(([a, v]) => { setAgs((a.data || []) as Agendamento[]); setVendas((v.data || []) as VendaProduto[]) })
+  }, [cliente, versao])
+
+  if (!cliente) return <Sheet open={false} onClose={onClose}>{null}</Sheet>
+
+  const feitos = (ags || []).filter((a) => a.status === 'concluido')
+  const gasto = feitos.reduce((s, a) => s + totalAgendamento(a), 0) + vendas.reduce((s, v) => s + v.quantidade * Number(v.preco_unit), 0)
+  const ultima = feitos[0]?.concluido_em
+  const wa = waLink(cliente.telefone, `Olá ${cliente.nome.split(' ')[0]}! Aqui é da Malazarte Barbearia 💈`)
+
+  async function apagar() {
+    if (!confirm(`Apagar ${cliente!.nome}? O histórico financeiro continua salvo.`)) return
+    const { error } = await supabase.from('clientes').delete().eq('id', cliente!.id)
+    if (error) return toast(erroAmigavel(error), 'erro')
+    toast('Cliente apagado'); atualizar(); onClose()
+  }
+
+  return (
+    <Sheet open onClose={onClose} title={cliente.nome} wide>
+      <div className="space-y-4">
+        <div className="grid grid-cols-3 gap-2">
+          <Mini label="Visitas" valor={String(feitos.length)} />
+          <Mini label="Total gasto" valor={brl(gasto)} />
+          <Mini label="Última vez" valor={ultima ? `${differenceInDays(new Date(), new Date(ultima))}d` : '—'} />
+        </div>
+        {cliente.observacoes && <p className="text-sm text-ink-300 italic">“{cliente.observacoes}”</p>}
+
+        <div className="grid grid-cols-2 gap-2">
+          <Button onClick={() => { onClose(); acoes.novo({ cliente }) }}><CalendarPlus className="h-4 w-4" /> Agendar</Button>
+          <Button variant="outline" onClick={() => { onClose(); acoes.vender(cliente) }}><ShoppingBag className="h-4 w-4" /> Registrar compra</Button>
+          {wa && <a href={wa} target="_blank" rel="noreferrer" className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-emerald-500/10 border border-emerald-500/30 text-emerald-300"><MessageCircle className="h-4 w-4" /> WhatsApp</a>}
+          <Button variant="soft" onClick={() => onEditar(cliente)}><Pencil className="h-4 w-4" /> Editar</Button>
+        </div>
+
+        <section>
+          <p className="label">Histórico</p>
+          {!ags ? <Carregando /> : ags.length === 0 && vendas.length === 0 ? (
+            <p className="text-sm text-ink-400">Ainda sem atendimentos.</p>
+          ) : (
+            <div className="space-y-1.5">
+              {ags.map((a) => (
+                <button key={a.id} onClick={() => { onClose(); acoes.abrir(a) }} className="w-full flex items-center justify-between rounded-xl bg-ink-800 px-3 py-2 text-left">
+                  <div className="min-w-0">
+                    <p className="text-sm font-medium truncate">{a.servico_nome}</p>
+                    <p className="text-xs text-ink-400">{fmt(a.inicio, "dd/MM/yy 'às' HH:mm")}</p>
+                  </div>
+                  <div className="text-right">
+                    <p className="text-sm tabular-nums">{brl(totalAgendamento(a))}</p>
+                    <span className={cn('text-[10px] px-1.5 py-0.5 rounded-full border', STATUS[a.status].cor)}>{STATUS[a.status].label}</span>
+                  </div>
+                </button>
+              ))}
+              {vendas.map((v) => (
+                <div key={v.id} className="flex items-center justify-between rounded-xl bg-ink-800/60 px-3 py-2">
+                  <div>
+                    <p className="text-sm"><ShoppingBag className="inline h-3.5 w-3.5 text-gold-400 mr-1" />{v.quantidade}× {v.produto_nome}</p>
+                    <p className="text-xs text-ink-400">{fmt(v.created_at, 'dd/MM/yy')}</p>
+                  </div>
+                  <p className="text-sm tabular-nums">{brl(v.quantidade * Number(v.preco_unit))}</p>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+        <button onClick={apagar} className="text-sm text-rose-300/80 flex items-center gap-1.5"><Trash2 className="h-4 w-4" /> Apagar cliente</button>
+      </div>
+    </Sheet>
+  )
+}
+
+function Mini({ label, valor }: { label: string; valor: string }) {
+  return (
+    <div className="rounded-xl bg-ink-800 p-3 text-center">
+      <p className="text-[11px] uppercase tracking-wider text-ink-400">{label}</p>
+      <p className="font-display font-bold mt-0.5 gold-text">{valor}</p>
+    </div>
+  )
+}

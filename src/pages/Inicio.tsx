@@ -1,0 +1,285 @@
+import { useEffect, useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
+import { differenceInDays, differenceInMinutes, endOfDay, startOfDay, startOfWeek, subDays } from 'date-fns'
+import {
+  Plus, CalendarClock, Wallet, TrendingUp, Scissors, AlertTriangle, Cake, MessageCircle, ShieldCheck,
+  ChevronRight, Receipt, Coffee, UserRoundX,
+} from 'lucide-react'
+import { supabase } from '../lib/supabase'
+import { useAuth } from '../hooks/useAuth'
+import { useData } from '../hooks/useData'
+import { useAcoes } from '../components/Acoes'
+import { useWhatsApp } from '../hooks/useWhatsApp'
+import type { Agendamento, VendaProduto } from '../lib/types'
+import { brl, cn, fmt, hora, saudacao, STATUS, totalAgendamento, waLink } from '../lib/utils'
+import { Button, Carregando } from '../components/ui'
+
+export default function Inicio() {
+  const { profile, isAdmin } = useAuth()
+  const { versao, produtos, clientes } = useData()
+  const acoes = useAcoes()
+  const wa = useWhatsApp()
+  const [hoje, setHoje] = useState<Agendamento[] | null>(null)
+  const [vendasHoje, setVendasHoje] = useState<VendaProduto[]>([])
+  const [semana, setSemana] = useState({ servicos: 0, produtos: 0, atend: 0 })
+  const [historico, setHistorico] = useState<Agendamento[]>([])
+  const [pendentes, setPendentes] = useState(0)
+  const [agora, setAgora] = useState(new Date())
+
+  useEffect(() => { const t = setInterval(() => setAgora(new Date()), 30000); return () => clearInterval(t) }, [])
+
+  useEffect(() => {
+    if (!profile) return
+    const d0 = startOfDay(new Date()), d1 = endOfDay(new Date())
+    const w0 = startOfWeek(new Date(), { weekStartsOn: 1 })
+    Promise.all([
+      supabase.from('agendamentos').select('*').eq('barbeiro_id', profile.id)
+        .gte('inicio', d0.toISOString()).lte('inicio', d1.toISOString()).order('inicio'),
+      supabase.from('vendas_produtos').select('*').eq('barbeiro_id', profile.id).gte('created_at', w0.toISOString()),
+      supabase.from('agendamentos').select('*').eq('barbeiro_id', profile.id).eq('status', 'concluido')
+        .gte('concluido_em', subDays(new Date(), 150).toISOString()).order('concluido_em', { ascending: false }),
+      isAdmin ? supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('status', 'pendente') : Promise.resolve({ count: 0 }),
+    ]).then(([a, v, h, p]) => {
+      setHoje((a.data || []) as Agendamento[])
+      const vendas = (v.data || []) as VendaProduto[]
+      setVendasHoje(vendas.filter((x) => new Date(x.created_at) >= d0))
+      const hist = (h.data || []) as Agendamento[]
+      setHistorico(hist)
+      const daSemana = hist.filter((x) => x.concluido_em && new Date(x.concluido_em) >= w0)
+      setSemana({
+        servicos: daSemana.reduce((s, x) => s + totalAgendamento(x), 0),
+        produtos: vendas.reduce((s, x) => s + x.quantidade * Number(x.preco_unit), 0),
+        atend: daSemana.length,
+      })
+      setPendentes((p as { count: number | null }).count || 0)
+    })
+  }, [profile, isAdmin, versao])
+
+  const ativos = (hoje || []).filter((a) => a.status !== 'cancelado')
+  const proximo = ativos.find((a) => (a.status === 'agendado' || a.status === 'confirmado') && new Date(a.fim) > agora)
+  const emAndamento = proximo && new Date(proximo.inicio) <= agora
+  const faturadoHoje = ativos.filter((a) => a.status === 'concluido').reduce((s, a) => s + totalAgendamento(a), 0)
+    + vendasHoje.reduce((s, v) => s + v.quantidade * Number(v.preco_unit), 0)
+  const previstoHoje = ativos.filter((a) => a.status === 'agendado' || a.status === 'confirmado').reduce((s, a) => s + totalAgendamento(a), 0)
+
+  // janelas livres hoje (>= 30 min) — oportunidade de encaixe
+  const janelas = useMemo(() => {
+    if (!profile || !hoje) return []
+    const [hf, mf] = profile.hora_fim.split(':').map(Number)
+    const fimDia = new Date(); fimDia.setHours(hf, mf, 0, 0)
+    let cursor = new Date(Math.max(agora.getTime(), (() => { const d = new Date(); const [h, m] = profile.hora_inicio.split(':').map(Number); d.setHours(h, m, 0, 0); return d.getTime() })()))
+    const out: { de: Date; ate: Date }[] = []
+    for (const a of ativos.filter((x) => x.status !== 'faltou')) {
+      const i = new Date(a.inicio), f = new Date(a.fim)
+      if (f <= cursor) continue
+      if (differenceInMinutes(i, cursor) >= 30) out.push({ de: cursor, ate: i })
+      if (f > cursor) cursor = f
+    }
+    if (differenceInMinutes(fimDia, cursor) >= 30) out.push({ de: cursor, ate: fimDia })
+    return out.slice(0, 3)
+  }, [hoje, profile, agora]) // eslint-disable-line
+
+  // clientes sumidos: última visita entre 30 e 150 dias
+  const sumidos = useMemo(() => {
+    const ultima = new Map<string, Date>()
+    for (const a of historico) if (a.cliente_id && !ultima.has(a.cliente_id)) ultima.set(a.cliente_id, new Date(a.concluido_em!))
+    return clientes
+      .map((c) => ({ c, d: ultima.get(c.id) }))
+      .filter((x) => x.d && differenceInDays(agora, x.d) >= 30)
+      .sort((a, b) => a.d!.getTime() - b.d!.getTime())
+      .slice(0, 4)
+  }, [historico, clientes]) // eslint-disable-line
+
+  const aniversariantes = clientes.filter((c) => {
+    if (!c.aniversario) return false
+    const [, m, d] = c.aniversario.split('-').map(Number)
+    const a = new Date(agora.getFullYear(), m - 1, d)
+    const diff = differenceInDays(a, startOfDay(agora))
+    return diff >= 0 && diff <= 7
+  })
+  const baixos = produtos.filter((p) => p.ativo && p.quantidade <= p.estoque_minimo)
+
+  if (!hoje) return <Carregando />
+
+  return (
+    <div className="space-y-5">
+      {/* Saudação */}
+      <div className="flex items-end justify-between gap-3">
+        <div>
+          <p className="text-sm text-ink-300 first-letter:uppercase">{fmt(agora, "EEEE, dd 'de' MMMM")}</p>
+          <h1 className="font-display text-2xl sm:text-3xl font-bold">{saudacao()}, <span className="gold-text">{profile?.nome.split(' ')[0]}</span></h1>
+        </div>
+        <Button onClick={() => acoes.novo()} className="hidden sm:inline-flex"><Plus className="h-5 w-5" /> Agendar</Button>
+      </div>
+
+      {wa.configurado && wa.status !== 'conectado' && (
+        <Link to="/whatsapp" className="flex items-center gap-3 rounded-2xl border border-emerald-500/30 bg-emerald-500/5 px-4 py-3">
+          <MessageCircle className="h-5 w-5 text-emerald-300" />
+          <span className="flex-1 text-sm">Conecte seu WhatsApp para os lembretes saírem sozinhos</span>
+          <ChevronRight className="h-4 w-4 text-emerald-300" />
+        </Link>
+      )}
+
+      {isAdmin && pendentes > 0 && (
+        <Link to="/equipe" className="flex items-center gap-3 rounded-2xl border border-gold-500/40 bg-gold-500/10 px-4 py-3">
+          <ShieldCheck className="h-5 w-5 text-gold-400" />
+          <span className="flex-1 text-sm"><b>{pendentes}</b> barbeiro{pendentes > 1 ? 's' : ''} aguardando sua aprovação</span>
+          <ChevronRight className="h-4 w-4 text-gold-400" />
+        </Link>
+      )}
+
+      {/* Próximo cliente */}
+      <div className="relative overflow-hidden rounded-3xl border border-gold-500/30 bg-gradient-to-br from-ink-800 via-ink-850 to-ink-950 p-5 sm:p-6">
+        <img src="/logo.png" alt="" className="pointer-events-none absolute -right-10 -bottom-10 h-52 w-52 opacity-[.07]" />
+        {proximo ? (
+          <div className="relative">
+            <p className="text-xs uppercase tracking-[.2em] text-gold-400 font-semibold">
+              {emAndamento ? 'Na cadeira agora' : `Próximo · em ${tempoAte(agora, new Date(proximo.inicio))}`}
+            </p>
+            <div className="mt-2 flex flex-wrap items-end justify-between gap-4">
+              <div>
+                <p className="font-display text-3xl font-bold">{proximo.cliente_nome}</p>
+                <p className="text-ink-300 mt-0.5">{proximo.servico_nome} · {hora(proximo.inicio)}–{hora(proximo.fim)}</p>
+              </div>
+              <p className="font-display text-2xl font-bold gold-text">{brl(totalAgendamento(proximo))}</p>
+            </div>
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Button onClick={() => acoes.fechar(proximo)}><Receipt className="h-4 w-4" /> Fechar atendimento</Button>
+              <Button variant="outline" onClick={() => acoes.abrir(proximo)}>Detalhes</Button>
+              {(() => {
+                const tel = clientes.find((c) => c.id === proximo.cliente_id)?.telefone
+                return tel && <button onClick={() => wa.mandar(tel, `Olá ${proximo.cliente_nome.split(' ')[0]}! Seu horário na Malazarte é hoje às ${hora(proximo.inicio)}. Te esperamos! 💈`)} className="inline-flex h-11 items-center gap-2 rounded-xl px-4 text-emerald-300 border border-emerald-500/30 bg-emerald-500/10"><MessageCircle className="h-4 w-4" /> Lembrar</button>
+              })()}
+            </div>
+          </div>
+        ) : (
+          <div className="relative flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <p className="text-xs uppercase tracking-[.2em] text-gold-400 font-semibold">Agenda de hoje</p>
+              <p className="font-display text-2xl font-bold mt-1">{ativos.length ? 'Tudo atendido por hoje 👊' : 'Nenhum horário marcado'}</p>
+            </div>
+            <Button onClick={() => acoes.novo()}><Plus className="h-5 w-5" /> Novo agendamento</Button>
+          </div>
+        )}
+      </div>
+
+      {/* Números */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <Kpi icon={<CalendarClock />} label="Hoje" valor={`${ativos.filter((a) => a.status !== 'faltou').length}`} sub={`${ativos.filter((a) => a.status === 'concluido').length} concluídos`} />
+        <Kpi icon={<Wallet />} label="Faturado hoje" valor={brl(faturadoHoje)} sub={`+ ${brl(previstoHoje)} previsto`} destaque />
+        <Kpi icon={<TrendingUp />} label="Semana" valor={brl(semana.servicos + semana.produtos)} sub={`${semana.atend} atendimentos`} />
+        <Kpi icon={<Scissors />} label="Ticket médio" valor={brl(semana.atend ? (semana.servicos + semana.produtos) / semana.atend : 0)} sub="nesta semana" />
+      </div>
+
+      <div className="grid lg:grid-cols-[1fr_340px] gap-5">
+        {/* Linha do tempo de hoje */}
+        <section className="card p-4 sm:p-5">
+          <div className="flex items-center justify-between mb-3">
+            <h2 className="font-display text-lg font-semibold">Agendamentos de hoje</h2>
+            <Link to="/agenda" className="text-sm text-gold-400 flex items-center">Ver agenda <ChevronRight className="h-4 w-4" /></Link>
+          </div>
+          {hoje.length === 0 ? (
+            <p className="text-sm text-ink-400 py-6 text-center">Sua agenda de hoje está livre.</p>
+          ) : (
+            <ol className="relative space-y-2 before:absolute before:left-[51px] before:top-2 before:bottom-2 before:w-px before:bg-ink-700">
+              {hoje.map((a) => {
+                const passou = new Date(a.fim) < agora
+                return (
+                  <li key={a.id}>
+                    <button onClick={() => acoes.abrir(a)} className={cn('w-full flex items-center gap-3 rounded-xl p-2 text-left hover:bg-ink-800 transition', (a.status === 'cancelado' || a.status === 'faltou') && 'opacity-50')}>
+                      <span className={cn('w-10 text-right text-sm tabular-nums font-semibold', passou ? 'text-ink-400' : 'text-neutral-100')}>{hora(a.inicio)}</span>
+                      <span className={cn('relative z-10 h-3 w-3 rounded-full ring-4 ring-ink-850', STATUS[a.status].dot)} />
+                      <span className="flex-1 min-w-0">
+                        <span className="block font-medium truncate">{a.cliente_nome}</span>
+                        <span className="block text-xs text-ink-400 truncate">{a.servico_nome}</span>
+                      </span>
+                      <span className="text-sm tabular-nums text-ink-300">{brl(totalAgendamento(a))}</span>
+                    </button>
+                  </li>
+                )
+              })}
+            </ol>
+          )}
+        </section>
+
+        {/* Lateral inteligente */}
+        <aside className="space-y-3">
+          {janelas.length > 0 && (
+            <div className="card p-4">
+              <p className="text-sm font-semibold flex items-center gap-2 mb-2"><Coffee className="h-4 w-4 text-gold-400" /> Horários vagos hoje</p>
+              <div className="flex flex-wrap gap-2">
+                {janelas.map((j) => (
+                  <button key={j.de.toISOString()} className="chip" onClick={() => acoes.novo({ inicio: arred(j.de) })}>
+                    {hora(arred(j.de))}–{hora(j.ate)}
+                  </button>
+                ))}
+              </div>
+              <p className="text-xs text-ink-400 mt-2">Toque para encaixar um cliente.</p>
+            </div>
+          )}
+          {sumidos.length > 0 && (
+            <div className="card p-4">
+              <p className="text-sm font-semibold flex items-center gap-2 mb-2"><UserRoundX className="h-4 w-4 text-gold-400" /> Clientes sumidos</p>
+              <ul className="space-y-1.5">
+                {sumidos.map(({ c, d }) => {
+                  return (
+                    <li key={c.id} className="flex items-center justify-between text-sm">
+                      <span className="truncate">{c.nome} <span className="text-ink-400">· {differenceInDays(agora, d!)} dias</span></span>
+                      {c.telefone && <button aria-label="Chamar no WhatsApp" onClick={() => wa.mandar(c.telefone, `Fala ${c.nome.split(' ')[0]}! Tá na hora de dar aquele trato no visual 💈 Bora marcar na Malazarte?`)} className="text-emerald-300"><MessageCircle className="h-4 w-4" /></button>}
+                    </li>
+                  )
+                })}
+              </ul>
+            </div>
+          )}
+          {aniversariantes.length > 0 && (
+            <div className="card p-4">
+              <p className="text-sm font-semibold flex items-center gap-2 mb-2"><Cake className="h-4 w-4 text-gold-400" /> Aniversários da semana</p>
+              {aniversariantes.map((c) => (
+                <p key={c.id} className="text-sm">{c.nome} <span className="text-ink-400">· {c.aniversario!.slice(8, 10)}/{c.aniversario!.slice(5, 7)}</span></p>
+              ))}
+            </div>
+          )}
+          {baixos.length > 0 && (
+            <Link to="/estoque" className="card p-4 block hover:border-rose-500/40">
+              <p className="text-sm font-semibold flex items-center gap-2 mb-2 text-rose-300"><AlertTriangle className="h-4 w-4" /> Estoque baixo</p>
+              {baixos.slice(0, 4).map((p) => (
+                <p key={p.id} className="text-sm flex justify-between"><span>{p.nome}</span><span className="text-rose-300 tabular-nums">{p.quantidade} un.</span></p>
+              ))}
+            </Link>
+          )}
+        </aside>
+      </div>
+
+      {/* Botão flutuante no celular */}
+      <button onClick={() => acoes.novo()} className="sm:hidden fixed right-4 bottom-24 z-20 h-14 w-14 rounded-full gold-bg text-ink-950 shadow-gold grid place-items-center" aria-label="Novo agendamento">
+        <Plus className="h-7 w-7" />
+      </button>
+    </div>
+  )
+}
+
+function Kpi({ icon, label, valor, sub, destaque }: { icon: React.ReactNode; label: string; valor: string; sub?: string; destaque?: boolean }) {
+  return (
+    <div className={cn('card p-4', destaque && 'border-gold-500/40')}>
+      <div className="flex items-center gap-2 text-ink-300 text-xs uppercase tracking-wider">
+        <span className="text-gold-400 [&>svg]:h-4 [&>svg]:w-4">{icon}</span>{label}
+      </div>
+      <p className={cn('font-display text-xl sm:text-2xl font-bold mt-1.5 tabular-nums', destaque && 'gold-text')}>{valor}</p>
+      {sub && <p className="text-xs text-ink-400 mt-0.5">{sub}</p>}
+    </div>
+  )
+}
+
+function tempoAte(de: Date, ate: Date) {
+  const m = Math.max(0, differenceInMinutes(ate, de))
+  if (m < 60) return `${m} min`
+  return `${Math.floor(m / 60)}h${m % 60 ? String(m % 60).padStart(2, '0') : ''}`
+}
+
+/** arredonda para os próximos 15 min */
+function arred(d: Date) {
+  const x = new Date(d); const m = x.getMinutes()
+  x.setMinutes(Math.ceil(m / 15) * 15, 0, 0)
+  return x
+}
