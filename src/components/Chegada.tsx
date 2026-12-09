@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
-import { UserPlus2, Layers, X } from 'lucide-react'
+import { UserPlus2, Layers, X, Phone, UserCheck } from 'lucide-react'
 import { supabase, erroAmigavel } from '../lib/supabase'
 import { useData } from '../hooks/useData'
 import type { Agendamento, Cliente, ServicoItem } from '../lib/types'
-import { brl, cn, hora } from '../lib/utils'
+import { brl, cn, hora, mascaraTelefone, soDigitos } from '../lib/utils'
 import { Button, Sheet, useToast } from './ui'
 
 /**
@@ -16,12 +16,16 @@ export default function Chegada({ open, onClose, onCriado }: { open: boolean; on
   const [sel, setSel] = useState<ServicoItem[]>([])
   const [salvando, setSalvando] = useState(false)
   const [nome, setNome] = useState('')
+  const [tel, setTel] = useState('')
   const [cliente, setCliente] = useState<Cliente | null>(null)
 
-  useEffect(() => { if (open) { setSel([]); setNome(''); setCliente(null) } }, [open])
-  const sugestoes = nome.trim().length >= 2 && !cliente
-    ? clientes.filter((c) => c.nome.toLowerCase().includes(nome.trim().toLowerCase())).slice(0, 4)
-    : []
+  useEffect(() => { if (open) { setSel([]); setNome(''); setTel(''); setCliente(null) } }, [open])
+  const dig = soDigitos(tel)
+  const sugestoes = cliente ? [] : dig.length >= 8
+    ? clientes.filter((c) => soDigitos(c.telefone).slice(-8) === dig.slice(-8)).slice(0, 2)
+    : nome.trim().length >= 2
+      ? clientes.filter((c) => c.nome.toLowerCase().includes(nome.trim().toLowerCase())).slice(0, 4)
+      : []
 
   const ativos = servicos.filter((s) => s.ativo)
   const combos = ativos.filter((s) => s.combo_itens)
@@ -35,12 +39,14 @@ export default function Chegada({ open, onClose, onCriado }: { open: boolean; on
 
   async function registrar() {
     if (!sel.length) return toast('Escolha o serviço', 'erro')
+    if (!cliente && dig.length > 0 && dig.length < 10) return toast('Coloque o DDD e o número completo', 'erro')
+    if (!cliente && dig.length >= 10 && !nome.trim() && !sugestoes.length) return toast('Coloque o nome para salvar o cliente com o WhatsApp', 'erro')
     setSalvando(true)
-    const { data, error } = await supabase.rpc('registrar_chegada', { p_servicos: sel, p_cliente: cliente?.id ?? null, p_nome: nome.trim() || null })
+    const { data, error } = await supabase.rpc('registrar_chegada', { p_servicos: sel, p_cliente: cliente?.id ?? null, p_nome: nome.trim() || null, p_telefone: cliente ? null : tel || null })
     setSalvando(false)
     if (error) return toast(erroAmigavel(error), 'erro')
     const ag = data as Agendamento
-    toast(`${ag.cliente_nome} na fila · chegou às ${hora(ag.inicio)}`)
+    toast(`${ag.cliente_nome} na fila · chegou às ${hora(ag.inicio)}${!cliente && ag.cliente_id ? ' · cliente salvo' : ''}`)
     atualizar()
     onCriado?.(ag)
     onClose()
@@ -83,7 +89,18 @@ export default function Chegada({ open, onClose, onCriado }: { open: boolean; on
             <button onClick={() => { setCliente(null); setNome('') }} className="text-ink-300" aria-label="Tirar cliente"><X className="h-4 w-4" /></button>
           </div>
         ) : (
-          <input className="input" placeholder="Deixe em branco para Cliente 1, 2, 3…" value={nome} onChange={(e) => setNome(e.target.value)} />
+          <div className="space-y-2">
+            <input className="input" placeholder="Deixe em branco para Cliente 1, 2, 3…" value={nome} onChange={(e) => setNome(e.target.value)} />
+            <div className="relative">
+              <Phone className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-400" />
+              <input className="input pl-10" inputMode="tel" placeholder="Telefone / WhatsApp (opcional)" value={tel} onChange={(e) => setTel(mascaraTelefone(e.target.value))} />
+            </div>
+            <p className={cn('text-xs flex items-center gap-1.5', dig.length >= 10 ? 'text-emerald-300' : 'text-ink-400')}>
+              {dig.length >= 10
+                ? <><UserCheck className="h-3.5 w-3.5" /> Com o WhatsApp, o cliente fica salvo em Clientes.</>
+                : 'Sem telefone, é cliente de passagem: entra só na agenda, não fica salvo.'}
+            </p>
+          </div>
         )}
         {sugestoes.length > 0 && (
           <div className="flex flex-wrap gap-2 mt-2">
