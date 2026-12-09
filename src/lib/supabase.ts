@@ -16,7 +16,9 @@ export function erroAmigavel(err: unknown): string {
   if (msg.includes('sem_conflito')) return 'Esse horário já está ocupado na sua agenda.'
   if (msg.includes('Invalid login credentials')) return 'E-mail ou senha incorretos.'
   if (msg.includes('User already registered')) return 'Este e-mail já tem cadastro.'
-  if (msg.includes('Password should be')) return 'A senha precisa ter pelo menos 6 caracteres.'
+  if (/known to be weak|pwned|leaked|weak_password|easy to guess/i.test(msg))
+    return 'Essa senha aparece em listas de senhas vazadas e foi recusada por segurança. Use outra, misturando letras maiúsculas, números e um símbolo (ex.: Passaro#2026).'
+  if (msg.includes('Password should')) return 'A senha é fraca: use pelo menos 6 caracteres, misturando letras e números.'
   if (msg.includes('Email not confirmed')) return 'Confirme seu e-mail antes de entrar.'
   return msg
 }
