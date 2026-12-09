@@ -98,7 +98,7 @@ export default function Agenda() {
         ? <Lista dia={dia} meus={meus} agora={agora} />
         : <Grade dia={dia} meus={meus} equipeAg={equipeAg} agora={agora} onOutro={() => toast('Você só pode agendar na sua coluna', 'erro')} />}
 
-      <button onClick={() => acoes.novo({ inicio: sugerirInicio(dia) })} className="sm:hidden fixed right-4 bottom-24 z-20 h-14 w-14 rounded-full gold-bg text-ink-950 shadow-gold grid place-items-center" aria-label="Novo agendamento">
+      <button onClick={() => acoes.novo({ inicio: sugerirInicio(dia) })} className="sm:hidden fixed right-4 bottom-6 z-20 h-14 w-14 rounded-full gold-bg text-ink-950 shadow-gold grid place-items-center" aria-label="Novo agendamento">
         <Plus className="h-7 w-7" />
       </button>
     </div>

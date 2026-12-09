@@ -1,75 +1,133 @@
-import { useEffect, useState } from 'react'
-import { Plus, Scissors, Clock, Sparkles } from 'lucide-react'
+import { useEffect, useMemo, useState } from 'react'
+import { Plus, Scissors, Clock, Sparkles, Layers, BadgePercent, Check } from 'lucide-react'
 import { supabase, erroAmigavel } from '../lib/supabase'
 import { useData } from '../hooks/useData'
-import type { Servico } from '../lib/types'
+import type { Servico, ServicoItem } from '../lib/types'
 import { brl, cn } from '../lib/utils'
-import { Button, Field, PageHeader, Sheet, Vazio, useToast } from '../components/ui'
+import { Button, Field, PageHeader, Segmented, Sheet, Vazio, useToast } from '../components/ui'
 
 const SUGESTOES = [
   { nome: 'Corte', preco: 40, duracao_min: 30 },
   { nome: 'Barba', preco: 30, duracao_min: 30 },
-  { nome: 'Corte + Barba', preco: 65, duracao_min: 60 },
   { nome: 'Pezinho', preco: 15, duracao_min: 15 },
   { nome: 'Sobrancelha', preco: 15, duracao_min: 15 },
   { nome: 'Pigmentação', preco: 35, duracao_min: 30 },
+  { nome: 'Hidratação', preco: 30, duracao_min: 20 },
   { nome: 'Luzes / Platinado', preco: 120, duracao_min: 120 },
   { nome: 'Infantil', preco: 35, duracao_min: 30 },
 ]
 const DURACOES = [15, 30, 45, 60, 90, 120]
 
+const precoNum = (s: string) => Number(s.replace(/\./g, '').replace(',', '.'))
+const somaPreco = (l: ServicoItem[]) => l.reduce((t, x) => t + Number(x.preco), 0)
+const somaDur = (l: ServicoItem[]) => l.reduce((t, x) => t + x.duracao_min, 0)
+
+type Aba = 'servicos' | 'combos'
+
 export default function Servicos() {
   const { servicos, atualizar } = useData()
   const toast = useToast()
+  const [aba, setAba] = useState<Aba>('servicos')
   const [form, setForm] = useState<Partial<Servico> | null>(null)
+  const [combo, setCombo] = useState<Partial<Servico> | null>(null)
+
+  const simples = servicos.filter((s) => !s.combo_itens)
+  const combos = servicos.filter((s) => s.combo_itens)
 
   async function addSugestao(s: typeof SUGESTOES[number]) {
     const { error } = await supabase.from('servicos').insert(s)
     if (error) return toast(erroAmigavel(error), 'erro')
     toast(`${s.nome} adicionado — toque nele para ajustar o preço`); atualizar()
   }
-
-  const faltando = SUGESTOES.filter((s) => !servicos.some((x) => x.nome.toLowerCase() === s.nome.toLowerCase()))
+  const faltando = SUGESTOES.filter((s) => !simples.some((x) => x.nome.toLowerCase() === s.nome.toLowerCase()))
 
   return (
     <div>
       <PageHeader titulo="Meus serviços" sub="O que você cadastrar aqui aparece na hora de agendar"
-        acao={<Button onClick={() => setForm({ duracao_min: 30, ativo: true })}><Plus className="h-5 w-5" /> <span className="hidden sm:inline">Novo serviço</span></Button>} />
+        acao={
+          <Button onClick={() => (aba === 'servicos' ? setForm({ duracao_min: 30, ativo: true }) : setCombo({ ativo: true, combo_itens: [] }))}>
+            <Plus className="h-5 w-5" /> <span className="hidden sm:inline">{aba === 'servicos' ? 'Novo serviço' : 'Novo combo'}</span>
+          </Button>
+        } />
 
-      {servicos.length === 0 && (
-        <Vazio icon={<Scissors />} titulo="Monte seu cardápio" texto="Crie seus serviços com preço e tempo. Comece pelas sugestões abaixo." />
-      )}
+      <div className="mb-5">
+        <Segmented<Aba> value={aba} onChange={setAba} options={[
+          { value: 'servicos', label: <><Scissors className="h-4 w-4" /> Serviços</> },
+          { value: 'combos', label: <><Layers className="h-4 w-4" /> Combos {combos.length > 0 && <span className="text-xs opacity-70">({combos.length})</span>}</> },
+        ]} />
+      </div>
 
-      {servicos.length > 0 && (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
-          {servicos.map((s) => (
-            <button key={s.id} onClick={() => setForm(s)} className={cn('card p-4 text-left hover:border-gold-500/50 transition', !s.ativo && 'opacity-50')}>
-              <div className="flex items-start justify-between gap-2">
-                <div className="h-10 w-10 rounded-xl bg-gold-500/10 text-gold-400 grid place-items-center"><Scissors className="h-5 w-5" /></div>
-                {!s.ativo && <span className="text-[10px] uppercase tracking-wider text-ink-400 border border-ink-600 rounded-full px-2 py-0.5">pausado</span>}
+      {aba === 'servicos' ? (
+        <>
+          {simples.length === 0 && <Vazio icon={<Scissors />} titulo="Monte seu cardápio" texto="Crie seus serviços com preço e tempo. Comece pelas sugestões abaixo." />}
+          {simples.length > 0 && (
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {simples.map((s) => (
+                <button key={s.id} onClick={() => setForm(s)} className={cn('card p-4 text-left hover:border-gold-500/50 transition', !s.ativo && 'opacity-50')}>
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="h-10 w-10 rounded-xl bg-gold-500/10 text-gold-400 grid place-items-center"><Scissors className="h-5 w-5" /></div>
+                    {!s.ativo && <span className="text-[10px] uppercase tracking-wider text-ink-400 border border-ink-600 rounded-full px-2 py-0.5">pausado</span>}
+                  </div>
+                  <p className="font-display text-lg font-semibold mt-3">{s.nome}</p>
+                  <div className="flex items-center justify-between mt-1">
+                    <span className="text-sm text-ink-300 flex items-center gap-1"><Clock className="h-3.5 w-3.5" /> {s.duracao_min} min</span>
+                    <span className="font-display text-xl font-bold gold-text">{brl(s.preco)}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
+          {faltando.length > 0 && (
+            <div className="mt-6">
+              <p className="label flex items-center gap-1.5"><Sparkles className="h-3.5 w-3.5 text-gold-400" /> Adicionar rápido</p>
+              <div className="flex flex-wrap gap-2">
+                {faltando.map((s) => (
+                  <button key={s.nome} className="chip" onClick={() => addSugestao(s)}><Plus className="h-3.5 w-3.5 text-gold-400" /> {s.nome}</button>
+                ))}
               </div>
-              <p className="font-display text-lg font-semibold mt-3">{s.nome}</p>
-              <div className="flex items-center justify-between mt-1">
-                <span className="text-sm text-ink-300 flex items-center gap-1"><Clock className="h-3.5 w-3.5" /> {s.duracao_min} min</span>
-                <span className="font-display text-xl font-bold gold-text">{brl(s.preco)}</span>
-              </div>
-            </button>
-          ))}
-        </div>
-      )}
-
-      {faltando.length > 0 && (
-        <div className="mt-6">
-          <p className="label flex items-center gap-1.5"><Sparkles className="h-3.5 w-3.5 text-gold-400" /> Adicionar rápido</p>
-          <div className="flex flex-wrap gap-2">
-            {faltando.map((s) => (
-              <button key={s.nome} className="chip" onClick={() => addSugestao(s)}><Plus className="h-3.5 w-3.5 text-gold-400" /> {s.nome}</button>
-            ))}
-          </div>
-        </div>
+            </div>
+          )}
+        </>
+      ) : (
+        <>
+          {combos.length === 0 ? (
+            <Vazio
+              icon={<Layers />} titulo="Nenhum combo ainda"
+              texto={simples.length < 2 ? 'Cadastre pelo menos 2 serviços para montar um combo.' : 'Junte serviços num pacote com preço especial — ex.: Corte + Barba + Sobrancelha.'}
+              acao={simples.length >= 2 && <Button onClick={() => setCombo({ ativo: true, combo_itens: [] })}>Criar combo</Button>}
+            />
+          ) : (
+            <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+              {combos.map((c) => {
+                const normal = somaPreco(c.combo_itens || [])
+                const eco = normal - Number(c.preco)
+                return (
+                  <button key={c.id} onClick={() => setCombo(c)} className={cn('relative card p-4 text-left border-gold-500/30 hover:border-gold-500/70 transition overflow-hidden', !c.ativo && 'opacity-50')}>
+                    {eco > 0 && (
+                      <span className="absolute top-3 right-3 inline-flex items-center gap-1 rounded-full gold-bg text-ink-950 text-[11px] font-bold px-2 py-0.5">
+                        <BadgePercent className="h-3.5 w-3.5" /> -{brl(eco)}
+                      </span>
+                    )}
+                    <div className="h-10 w-10 rounded-xl bg-gold-500/15 text-gold-300 grid place-items-center"><Layers className="h-5 w-5" /></div>
+                    <p className="font-display text-lg font-semibold mt-3">{c.nome}</p>
+                    <p className="text-xs text-ink-300 mt-0.5">{(c.combo_itens || []).map((i) => i.nome).join(' + ')}</p>
+                    <div className="flex items-end justify-between mt-2">
+                      <span className="text-sm text-ink-300 flex items-center gap-1"><Clock className="h-3.5 w-3.5" /> {c.duracao_min} min</span>
+                      <span className="text-right">
+                        {eco > 0 && <span className="block text-xs text-ink-400 line-through">{brl(normal)}</span>}
+                        <span className="font-display text-xl font-bold gold-text">{brl(c.preco)}</span>
+                      </span>
+                    </div>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </>
       )}
 
       <FormServico valor={form} onClose={() => setForm(null)} />
+      <FormCombo valor={combo} servicos={simples.filter((s) => s.ativo)} onClose={() => setCombo(null)} />
     </div>
   )
 }
@@ -84,7 +142,7 @@ function FormServico({ valor, onClose }: { valor: Partial<Servico> | null; onClo
 
   async function salvar() {
     if (!s.nome?.trim()) return toast('Dê um nome ao serviço', 'erro')
-    const p = Number(preco.replace(/\./g, '').replace(',', '.'))
+    const p = precoNum(preco)
     if (isNaN(p)) return toast('Preço inválido', 'erro')
     setSalvando(true)
     const dados = { nome: s.nome.trim(), preco: p, duracao_min: s.duracao_min || 30, ativo: s.ativo ?? true }
@@ -119,6 +177,124 @@ function FormServico({ valor, onClose }: { valor: Partial<Servico> | null; onClo
           <input type="checkbox" className="h-5 w-5 accent-[#D4AF37]" checked={s.ativo ?? true} onChange={(e) => setS({ ...s, ativo: e.target.checked })} />
         </label>
         {s.id && <button onClick={apagar} className="text-sm text-rose-300/80">Apagar serviço</button>}
+      </div>
+    </Sheet>
+  )
+}
+
+function FormCombo({ valor, servicos, onClose }: { valor: Partial<Servico> | null; servicos: Servico[]; onClose: () => void }) {
+  const { atualizar } = useData()
+  const toast = useToast()
+  const [nome, setNome] = useState('')
+  const [itens, setItens] = useState<ServicoItem[]>([])
+  const [preco, setPreco] = useState('')
+  const [dur, setDur] = useState<number | null>(null)
+  const [ativo, setAtivo] = useState(true)
+  const [salvando, setSalvando] = useState(false)
+  const editando = valor?.id
+
+  useEffect(() => {
+    if (!valor) return
+    setNome(valor.nome || '')
+    setItens(valor.combo_itens || [])
+    setPreco(valor.preco != null ? String(valor.preco).replace('.', ',') : '')
+    setDur(valor.id ? valor.duracao_min ?? null : null)
+    setAtivo(valor.ativo ?? true)
+  }, [valor])
+
+  const normal = somaPreco(itens)
+  const durSoma = somaDur(itens)
+  const duracao = dur ?? durSoma
+  const p = precoNum(preco)
+  const eco = !isNaN(p) && preco ? normal - p : 0
+  const nomeSugerido = useMemo(() => itens.map((i) => i.nome).join(' + '), [itens])
+
+  const toggle = (s: Servico) => setItens((l) =>
+    l.some((x) => x.id === s.id) ? l.filter((x) => x.id !== s.id) : [...l, { id: s.id, nome: s.nome, preco: Number(s.preco), duracao_min: s.duracao_min }])
+
+  // desconto rápido
+  const aplicar = (pct: number) => setPreco(String(Math.round(normal * (1 - pct / 100))).replace('.', ','))
+
+  async function salvar() {
+    if (itens.length < 2) return toast('Escolha pelo menos 2 serviços', 'erro')
+    if (!preco || isNaN(p)) return toast('Informe o preço do combo', 'erro')
+    setSalvando(true)
+    const dados = { nome: (nome.trim() || nomeSugerido), preco: p, duracao_min: Math.max(5, Math.min(480, duracao || 30)), ativo, combo_itens: itens }
+    const { error } = editando ? await supabase.from('servicos').update(dados).eq('id', editando) : await supabase.from('servicos').insert(dados)
+    setSalvando(false)
+    if (error) return toast(erroAmigavel(error), 'erro')
+    toast(editando ? 'Combo salvo' : `Combo "${dados.nome}" criado`); atualizar(); onClose()
+  }
+  async function apagar() {
+    if (!editando || !confirm('Apagar este combo? Agendamentos antigos não mudam.')) return
+    const { error } = await supabase.from('servicos').delete().eq('id', editando)
+    if (error) return toast(erroAmigavel(error), 'erro')
+    toast('Combo apagado'); atualizar(); onClose()
+  }
+
+  return (
+    <Sheet open={!!valor} onClose={onClose} title={editando ? 'Editar combo' : 'Novo combo'}
+      footer={
+        <div className="flex items-center gap-3">
+          <div className="flex-1">
+            {normal > 0 && <p className="text-xs text-ink-400">Separado: <span className="line-through">{brl(normal)}</span></p>}
+            <p className="font-display text-xl font-bold gold-text">{preco && !isNaN(p) ? brl(p) : '—'}</p>
+          </div>
+          <Button size="lg" onClick={salvar} loading={salvando}><Check className="h-5 w-5" /> Salvar combo</Button>
+        </div>
+      }>
+      <div className="space-y-5">
+        <div>
+          <span className="label">Serviços do combo</span>
+          {servicos.length < 2 ? (
+            <p className="text-sm text-ink-300">Cadastre pelo menos 2 serviços na aba Serviços.</p>
+          ) : (
+            <div className="grid grid-cols-2 gap-2">
+              {servicos.map((s) => {
+                const on = itens.some((x) => x.id === s.id)
+                return (
+                  <button key={s.id} onClick={() => toggle(s)} className={cn('rounded-xl border p-3 text-left transition', on ? 'border-gold-500 bg-gold-500/10' : 'border-ink-600 bg-ink-800')}>
+                    <p className={cn('font-medium text-sm', on && 'text-gold-300')}>{on && '✓ '}{s.nome}</p>
+                    <p className="text-xs text-ink-300 mt-0.5">{brl(s.preco)} · {s.duracao_min} min</p>
+                  </button>
+                )
+              })}
+            </div>
+          )}
+        </div>
+
+        <Field label="Nome do combo">
+          <input className="input" placeholder={nomeSugerido || 'Ex.: Combo Completo'} value={nome} onChange={(e) => setNome(e.target.value)} />
+        </Field>
+
+        <div>
+          <Field label="Preço do combo (R$)">
+            <input className="input text-lg font-semibold" inputMode="decimal" placeholder={normal ? String(normal).replace('.', ',') : '0,00'} value={preco} onChange={(e) => setPreco(e.target.value)} />
+          </Field>
+          {normal > 0 && (
+            <div className="flex flex-wrap items-center gap-2 mt-2">
+              <span className="text-xs text-ink-400">Desconto rápido:</span>
+              {[5, 10, 15, 20].map((d) => <button key={d} className="chip !py-1 text-xs" onClick={() => aplicar(d)}>-{d}%</button>)}
+            </div>
+          )}
+          {eco > 0 && <p className="text-sm text-emerald-300 mt-2">O cliente economiza {brl(eco)} ({Math.round((eco / normal) * 100)}%)</p>}
+          {eco < 0 && <p className="text-sm text-rose-300 mt-2">O combo está mais caro que os serviços separados.</p>}
+        </div>
+
+        <div>
+          <span className="label">Duração {durSoma > 0 && <span className="normal-case text-ink-400">(soma: {durSoma} min)</span>}</span>
+          <div className="flex flex-wrap gap-2">
+            {[...new Set([durSoma, ...DURACOES])].filter(Boolean).sort((a, b) => a - b).map((d) => (
+              <button key={d} className={cn('chip', duracao === d && 'chip-on')} onClick={() => setDur(d)}>{d} min</button>
+            ))}
+          </div>
+        </div>
+
+        <label className="flex items-center justify-between rounded-xl bg-ink-800 px-4 py-3">
+          <span className="text-sm">Disponível para agendar</span>
+          <input type="checkbox" className="h-5 w-5 accent-[#D4AF37]" checked={ativo} onChange={(e) => setAtivo(e.target.checked)} />
+        </label>
+        {editando && <button onClick={apagar} className="text-sm text-rose-300/80">Apagar combo</button>}
       </div>
     </Sheet>
   )

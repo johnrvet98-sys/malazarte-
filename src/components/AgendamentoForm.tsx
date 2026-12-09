@@ -181,27 +181,58 @@ export default function AgendamentoForm({ opts, onClose }: { opts: NovoOpts | nu
           )}
         </section>
 
-        {/* Serviços */}
-        <section>
-          <span className="label">Serviços</span>
+        {/* Serviços e combos */}
+        <section className="space-y-3">
           {ativos.length === 0 ? (
-            <p className="text-sm text-ink-300">Cadastre seus serviços na aba <b>Serviços</b> primeiro.</p>
+            <>
+              <span className="label">Serviços</span>
+              <p className="text-sm text-ink-300">Cadastre seus serviços na aba <b>Serviços</b> primeiro.</p>
+            </>
           ) : (
-            <div className="grid grid-cols-2 gap-2">
-              {ativos.map((s) => {
-                const on = sel.some((x) => x.id === s.id)
-                return (
-                  <button
-                    key={s.id}
-                    onClick={() => toggleServ({ id: s.id, nome: s.nome, preco: Number(s.preco), duracao_min: s.duracao_min })}
-                    className={cn('rounded-xl border p-3 text-left transition', on ? 'border-gold-500 bg-gold-500/10' : 'border-ink-600 bg-ink-800')}
-                  >
-                    <p className={cn('font-medium text-sm', on && 'text-gold-300')}>{s.nome}</p>
-                    <p className="text-xs text-ink-300 mt-0.5">{brl(s.preco)} · {s.duracao_min} min</p>
-                  </button>
-                )
-              })}
-            </div>
+            <>
+              {ativos.some((s) => s.combo_itens) && (
+                <div>
+                  <span className="label">Combos</span>
+                  <div className="grid grid-cols-2 gap-2">
+                    {ativos.filter((s) => s.combo_itens).map((s) => {
+                      const on = sel.some((x) => x.id === s.id)
+                      const normal = (s.combo_itens || []).reduce((t, x) => t + Number(x.preco), 0)
+                      return (
+                        <button
+                          key={s.id}
+                          onClick={() => toggleServ({ id: s.id, nome: s.nome, preco: Number(s.preco), duracao_min: s.duracao_min })}
+                          className={cn('rounded-xl border p-3 text-left transition', on ? 'border-gold-500 bg-gold-500/15' : 'border-gold-500/30 bg-ink-800')}
+                        >
+                          <p className={cn('font-medium text-sm', on && 'text-gold-300')}>{s.nome}</p>
+                          <p className="text-xs text-ink-300 mt-0.5">
+                            {normal > Number(s.preco) && <span className="line-through text-ink-500 mr-1">{brl(normal)}</span>}
+                            <span className="text-gold-300">{brl(s.preco)}</span> · {s.duracao_min} min
+                          </p>
+                        </button>
+                      )
+                    })}
+                  </div>
+                </div>
+              )}
+              <div>
+                <span className="label">Serviços</span>
+                <div className="grid grid-cols-2 gap-2">
+                  {ativos.filter((s) => !s.combo_itens).map((s) => {
+                    const on = sel.some((x) => x.id === s.id)
+                    return (
+                      <button
+                        key={s.id}
+                        onClick={() => toggleServ({ id: s.id, nome: s.nome, preco: Number(s.preco), duracao_min: s.duracao_min })}
+                        className={cn('rounded-xl border p-3 text-left transition', on ? 'border-gold-500 bg-gold-500/10' : 'border-ink-600 bg-ink-800')}
+                      >
+                        <p className={cn('font-medium text-sm', on && 'text-gold-300')}>{s.nome}</p>
+                        <p className="text-xs text-ink-300 mt-0.5">{brl(s.preco)} · {s.duracao_min} min</p>
+                      </button>
+                    )
+                  })}
+                </div>
+              </div>
+            </>
           )}
         </section>
 

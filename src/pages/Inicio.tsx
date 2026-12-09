@@ -252,7 +252,7 @@ export default function Inicio() {
       </div>
 
       {/* Botão flutuante no celular */}
-      <button onClick={() => acoes.novo()} className="sm:hidden fixed right-4 bottom-24 z-20 h-14 w-14 rounded-full gold-bg text-ink-950 shadow-gold grid place-items-center" aria-label="Novo agendamento">
+      <button onClick={() => acoes.novo()} className="sm:hidden fixed right-4 bottom-6 z-20 h-14 w-14 rounded-full gold-bg text-ink-950 shadow-gold grid place-items-center" aria-label="Novo agendamento">
         <Plus className="h-7 w-7" />
       </button>
     </div>

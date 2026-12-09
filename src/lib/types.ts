@@ -34,6 +34,7 @@ export interface Servico {
   preco: number
   duracao_min: number
   ativo: boolean
+  combo_itens: ServicoItem[] | null
 }
 
 export interface ServicoItem {

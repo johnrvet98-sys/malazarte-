@@ -1,124 +1,145 @@
-import { useState } from 'react'
-import { NavLink, Outlet, useNavigate } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
-  Home, CalendarDays, Users, Wallet, Menu, Scissors, Package, ShieldCheck, UserCog, LogOut, MessageCircle,
+  Home, CalendarDays, Users, Wallet, Menu, Scissors, Package, ShieldCheck, UserCog, LogOut, MessageCircle, X,
 } from 'lucide-react'
-import { useWhatsApp } from '../hooks/useWhatsApp'
 import { useAuth } from '../hooks/useAuth'
-import { Avatar, Sheet } from './ui'
+import { useWhatsApp } from '../hooks/useWhatsApp'
+import { Avatar } from './ui'
 import { cn } from '../lib/utils'
 
-const principais = [
-  { to: '/', label: 'Início', icon: Home, end: true },
+const ITENS = [
+  { to: '/', label: 'Início', icon: Home },
   { to: '/agenda', label: 'Agenda', icon: CalendarDays },
   { to: '/clientes', label: 'Clientes', icon: Users },
-  { to: '/financeiro', label: 'Financeiro', icon: Wallet },
-]
-const extras = [
-  { to: '/servicos', label: 'Serviços', icon: Scissors },
+  { to: '/servicos', label: 'Serviços e combos', icon: Scissors },
   { to: '/estoque', label: 'Estoque', icon: Package },
+  { to: '/financeiro', label: 'Financeiro', icon: Wallet },
   { to: '/whatsapp', label: 'WhatsApp', icon: MessageCircle },
 ]
 
-export default function Layout() {
+/** Conteúdo do menu lateral (igual no PC e na gaveta do celular) */
+function Navegacao({ onNavegar }: { onNavegar?: () => void }) {
   const { profile, isAdmin, sair } = useAuth()
-  const [menu, setMenu] = useState(false)
-  const nav = useNavigate()
   const wa = useWhatsApp()
-  const ponto = (to: string) => to === '/whatsapp' && wa.configurado && (
-    <span className={cn('ml-auto h-2 w-2 rounded-full', wa.status === 'conectado' ? 'bg-emerald-400' : 'bg-ink-500')} />
-  )
-  const todos = [
-    ...principais, ...extras,
+  const nav = useNavigate()
+  const itens = [
+    ...ITENS,
     ...(isAdmin ? [{ to: '/equipe', label: 'Equipe', icon: ShieldCheck }] : []),
+    { to: '/perfil', label: 'Meu perfil', icon: UserCog },
   ]
 
   return (
-    <div className="min-h-full lg:pl-64">
-      {/* Sidebar PC */}
-      <aside className="hidden lg:flex fixed inset-y-0 left-0 w-64 flex-col border-r border-ink-700 bg-ink-950/80 backdrop-blur">
-        <div className="flex items-center gap-3 px-5 py-6">
-          <img src="/logo.png" alt="Malazarte" className="h-12 w-12 rounded-full" />
-          <div>
-            <p className="font-display text-lg font-bold gold-text leading-tight">MALAZARTE</p>
-            <p className="text-[11px] tracking-[.3em] text-ink-300">BARBEARIA</p>
-          </div>
+    <div className="flex h-full flex-col">
+      <div className="flex items-center gap-3 px-5 pt-6 pb-5">
+        <img src="/logo.png" alt="Malazarte" className="h-12 w-12 rounded-full" />
+        <div>
+          <p className="font-display text-lg font-bold gold-text leading-tight">MALAZARTE</p>
+          <p className="text-[11px] tracking-[.3em] text-ink-300">BARBEARIA</p>
         </div>
-        <nav className="flex-1 px-3 space-y-1">
-          {todos.map((i) => (
-            <NavLink
-              key={i.to} to={i.to} end={i.to === '/'}
-              className={({ isActive }) => cn(
-                'flex items-center gap-3 rounded-xl px-3.5 py-2.5 text-[15px] transition',
-                isActive ? 'bg-gold-500/12 text-gold-300 shadow-[inset_2px_0_0_#D4AF37]' : 'text-ink-300 hover:bg-ink-800 hover:text-neutral-100',
-              )}
-            >
-              <i.icon className="h-5 w-5" /> {i.label} {ponto(i.to)}
-            </NavLink>
-          ))}
-        </nav>
-        <div className="p-3 border-t border-ink-700">
-          <button onClick={() => nav('/perfil')} className="w-full flex items-center gap-3 rounded-xl p-2.5 hover:bg-ink-800 text-left">
-            <Avatar nome={profile?.nome || ''} cor={profile?.cor} />
-            <div className="min-w-0 flex-1">
-              <p className="text-sm font-medium truncate">{profile?.nome}</p>
-              <p className="text-xs text-ink-400">{isAdmin ? 'Administrador' : 'Barbeiro'}</p>
-            </div>
-            <UserCog className="h-4 w-4 text-ink-400" />
-          </button>
+      </div>
+
+      <button
+        onClick={() => { nav('/perfil'); onNavegar?.() }}
+        className="mx-3 mb-3 flex items-center gap-3 rounded-2xl border border-ink-700 bg-ink-850 p-3 text-left hover:border-gold-500/40"
+      >
+        <Avatar nome={profile?.nome || ''} cor={profile?.cor} size={40} />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-semibold truncate">{profile?.nome}</p>
+          <p className="text-xs text-ink-400">{isAdmin ? 'Administrador' : 'Barbeiro'}</p>
         </div>
+      </button>
+
+      <nav className="flex-1 overflow-y-auto px-3 space-y-1">
+        {itens.map((i) => (
+          <NavLink
+            key={i.to} to={i.to} end={i.to === '/'} onClick={onNavegar}
+            className={({ isActive }) => cn(
+              'flex items-center gap-3 rounded-xl px-3.5 py-3 text-[15px] transition',
+              isActive ? 'bg-gold-500/10 text-gold-300 shadow-[inset_3px_0_0_#D4AF37]' : 'text-ink-300 hover:bg-ink-800 hover:text-neutral-100',
+            )}
+          >
+            <i.icon className="h-5 w-5" />
+            <span className="flex-1">{i.label}</span>
+            {i.to === '/whatsapp' && wa.configurado && (
+              <span className={cn('h-2 w-2 rounded-full', wa.status === 'conectado' ? 'bg-emerald-400' : 'bg-ink-500')} />
+            )}
+          </NavLink>
+        ))}
+      </nav>
+
+      <div className="p-3 border-t border-ink-700 pb-safe">
+        <button onClick={sair} className="w-full flex items-center gap-3 rounded-xl px-3.5 py-3 text-[15px] text-rose-300 hover:bg-rose-500/10">
+          <LogOut className="h-5 w-5" /> Sair
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export default function Layout() {
+  const { profile } = useAuth()
+  const [aberto, setAberto] = useState(false)
+  const loc = useLocation()
+  const nav = useNavigate()
+  const atual = [...ITENS, { to: '/equipe', label: 'Equipe' }, { to: '/perfil', label: 'Meu perfil' }]
+    .find((i) => (i.to === '/' ? loc.pathname === '/' : loc.pathname.startsWith(i.to)))
+
+  // fecha a gaveta ao trocar de página e trava a rolagem quando aberta
+  useEffect(() => setAberto(false), [loc.pathname])
+  useEffect(() => {
+    document.body.style.overflow = aberto ? 'hidden' : ''
+    const esc = (e: KeyboardEvent) => e.key === 'Escape' && setAberto(false)
+    window.addEventListener('keydown', esc)
+    return () => window.removeEventListener('keydown', esc)
+  }, [aberto])
+
+  return (
+    <div className="min-h-full lg:pl-72">
+      {/* Menu fixo no PC */}
+      <aside className="hidden lg:block fixed inset-y-0 left-0 w-72 border-r border-ink-700 bg-ink-950/80 backdrop-blur">
+        <Navegacao />
       </aside>
 
-      {/* Topo celular */}
-      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between px-4 h-14 bg-ink-900/85 backdrop-blur border-b border-ink-800">
-        <div className="flex items-center gap-2.5">
+      {/* Topo no celular: logo à esquerda, menu no canto superior direito */}
+      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-3 px-4 h-14 bg-ink-900/90 backdrop-blur border-b border-ink-800">
+        <button onClick={() => nav('/')} className="flex items-center gap-2.5 min-w-0">
           <img src="/logo.png" alt="" className="h-8 w-8 rounded-full" />
           <span className="font-display font-bold tracking-wide gold-text">MALAZARTE</span>
-        </div>
-        <button onClick={() => nav('/perfil')} aria-label="Meu perfil">
-          <Avatar nome={profile?.nome || ''} cor={profile?.cor} size={32} />
+          {atual && atual.to !== '/' && <span className="text-sm text-ink-400 truncate">· {atual.label}</span>}
+        </button>
+        <button
+          onClick={() => setAberto(true)}
+          className="h-10 w-10 -mr-1 grid place-items-center rounded-xl text-neutral-100 hover:bg-ink-800 active:scale-95"
+          aria-label="Abrir menu"
+        >
+          <Menu className="h-6 w-6" />
         </button>
       </header>
 
-      <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-5 pb-28 lg:pb-10">
-        <Outlet />
+      {/* Gaveta que abre pela esquerda */}
+      <div className={cn('lg:hidden fixed inset-0 z-50', aberto ? 'pointer-events-auto' : 'pointer-events-none')}>
+        <div
+          className={cn('absolute inset-0 bg-black/70 backdrop-blur-sm transition-opacity duration-200', aberto ? 'opacity-100' : 'opacity-0')}
+          onClick={() => setAberto(false)}
+        />
+        <aside
+          className={cn(
+            'absolute inset-y-0 left-0 w-[84%] max-w-xs bg-ink-900 border-r border-ink-700 shadow-2xl transition-transform duration-200 ease-out',
+            aberto ? 'translate-x-0' : '-translate-x-full',
+          )}
+          aria-hidden={!aberto}
+        >
+          <button onClick={() => setAberto(false)} className="absolute right-3 top-6 h-9 w-9 grid place-items-center rounded-lg text-ink-300 hover:bg-ink-800" aria-label="Fechar menu">
+            <X className="h-5 w-5" />
+          </button>
+          <Navegacao onNavegar={() => setAberto(false)} />
+        </aside>
+      </div>
+
+      <main className="mx-auto max-w-6xl px-4 sm:px-6 pt-5 pb-24 lg:pb-10">
+        <Outlet key={profile?.id} />
       </main>
-
-      {/* Barra inferior celular */}
-      <nav className="lg:hidden fixed bottom-0 inset-x-0 z-30 bg-ink-950/95 backdrop-blur border-t border-ink-800 pb-safe">
-        <div className="grid grid-cols-5">
-          {principais.map((i) => (
-            <NavLink
-              key={i.to} to={i.to} end={i.end}
-              className={({ isActive }) => cn('flex flex-col items-center gap-1 py-2.5 text-[11px]', isActive ? 'text-gold-400' : 'text-ink-400')}
-            >
-              <i.icon className="h-[22px] w-[22px]" /> {i.label}
-            </NavLink>
-          ))}
-          <button onClick={() => setMenu(true)} className="flex flex-col items-center gap-1 py-2.5 text-[11px] text-ink-400">
-            <Menu className="h-[22px] w-[22px]" /> Mais
-          </button>
-        </div>
-      </nav>
-
-      <Sheet open={menu} onClose={() => setMenu(false)} title="Mais opções">
-        <div className="grid grid-cols-2 gap-3">
-          {[...extras, ...(isAdmin ? [{ to: '/equipe', label: 'Equipe', icon: ShieldCheck }] : []), { to: '/perfil', label: 'Meu perfil', icon: UserCog }].map((i) => (
-            <button
-              key={i.to}
-              onClick={() => { setMenu(false); nav(i.to) }}
-              className="card p-4 flex flex-col items-start gap-3 hover:border-gold-500/50 text-left"
-            >
-              <i.icon className="h-6 w-6 text-gold-400" />
-              <span className="font-medium">{i.label}</span>
-            </button>
-          ))}
-          <button onClick={sair} className="card p-4 flex flex-col items-start gap-3 text-rose-300 text-left">
-            <LogOut className="h-6 w-6" />
-            <span className="font-medium">Sair</span>
-          </button>
-        </div>
-      </Sheet>
     </div>
   )
 }
