@@ -62,12 +62,12 @@ export default function ComboVenda({ opts, onClose }: { opts: ComboOpts | null; 
         cli = data as Cliente
       }
       const { error } = await supabase.rpc('criar_combo', {
-        p_cliente: cli.id, p_servico: sv.id, p_valor: preco, p_forma: forma,
+        p_cliente: cli.id, p_servico: sv.id, p_valor: preco, p_forma: null,
         p_cortes: [1, 2, 3, 4].map(() => ({ data: null, hora: null })),
         p_renova: opts?.renova?.id ?? null,
       })
       if (error) throw error
-      toast(`Combo de ${cli.nome} registrado · ${brl(preco)} no financeiro`)
+      toast(`Combo de ${cli.nome} registrado · o pagamento é perguntado a cada corte`)
       atualizar(); onClose()
     } catch (e) {
       toast(erroAmigavel(e), 'erro')
@@ -80,10 +80,10 @@ export default function ComboVenda({ opts, onClose }: { opts: ComboOpts | null; 
       footer={
         <div className="flex items-center gap-3">
           <div className="flex-1">
-            <p className="text-xs text-ink-400">{sv ? `${sv.nome} · 4 cortes` : 'Escolha o combo'}</p>
+            <p className="text-xs text-ink-400">{sv ? `4 cortes · ${brl(preco / 4)} por corte, pago quando vier` : 'Escolha o combo'}</p>
             <p className="font-display text-2xl font-bold gold-text">{valor && !isNaN(preco) ? brl(preco) : '—'}</p>
           </div>
-          <Button size="lg" onClick={confirmar} loading={salvando}><Receipt className="h-5 w-5" /> Confirmar</Button>
+          <Button size="lg" onClick={confirmar} loading={salvando}><Receipt className="h-5 w-5" /> Registrar combo</Button>
         </div>
       }
     >
@@ -142,12 +142,6 @@ export default function ComboVenda({ opts, onClose }: { opts: ComboOpts | null; 
           )}
         </section>
 
-        <section>
-          <span className="label">Forma de pagamento</span>
-          <div className="flex flex-wrap gap-2">
-            {FORMAS.map((f) => <button key={f} className={cn('chip', forma === f && 'chip-on')} onClick={() => setForma(f)}>{f}</button>)}
-          </div>
-        </section>
       </div>
     </Sheet>
   )

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  addMonths, addWeeks, eachDayOfInterval, endOfMonth, endOfWeek, isSameDay, startOfMonth, startOfWeek,
+  addMonths, addWeeks, subDays, eachDayOfInterval, endOfMonth, endOfWeek, isSameDay, startOfMonth, startOfWeek,
 } from 'date-fns'
 import { ChevronLeft, ChevronRight, Download, Scissors, ShoppingBag, Users, Receipt, Lock, Crown } from 'lucide-react'
 import { supabase } from '../lib/supabase'
@@ -34,8 +34,7 @@ export default function Financeiro() {
         .gte('concluido_em', ini.toISOString()).lte('concluido_em', fim.toISOString()).order('concluido_em'),
       supabase.from('vendas_produtos').select('*').eq('barbeiro_id', profile.id)
         .gte('created_at', ini.toISOString()).lte('created_at', fim.toISOString()).order('created_at'),
-      supabase.from('pacotes').select('*').eq('barbeiro_id', profile.id)
-        .gte('created_at', ini.toISOString()).lte('created_at', fim.toISOString()),
+      supabase.from('pacotes').select('*').eq('barbeiro_id', profile.id).gte('created_at', subDays(ini, 120).toISOString()),
     ]).then(([a, v, p]) => { setAgs((a.data || []) as Agendamento[]); setVendas((v.data || []) as VendaProduto[]); setPacotes((p.data || []) as Pacote[]) })
   }, [profile, versao, ini.getTime(), fim.getTime()]) // eslint-disable-line
 
@@ -43,12 +42,19 @@ export default function Financeiro() {
     const lista = ags || []
     const lanc: Lanc[] = [
       ...lista.map((a) => ({ data: new Date(a.concluido_em!), cliente: a.cliente_nome, descricao: a.servico_nome, tipo: 'Serviço' as const, forma: a.forma_pagamento || '—', valor: totalAgendamento(a) })),
-      ...pacotes.map((p) => ({ data: new Date(p.created_at), cliente: p.cliente_nome, descricao: `Combo ${p.total} cortes: ${p.combo_nome}`, tipo: 'Combo' as const, forma: p.forma_pagamento || '—', valor: Number(p.valor) })),
+      // combos antigos pagos inteiros na venda
+      ...pacotes.filter((p) => p.forma_pagamento && new Date(p.created_at) >= ini && new Date(p.created_at) <= fim)
+        .map((p) => ({ data: new Date(p.created_at), cliente: p.cliente_nome, descricao: `Combo ${p.total} cortes: ${p.combo_nome}`, tipo: 'Combo' as const, forma: p.forma_pagamento || '—', valor: Number(p.valor) })),
+      // cortes de combo pagos na hora
+      ...pacotes.flatMap((p) => p.usos.map((u, i) => ({ p, u, i })))
+        .filter(({ u }) => u.pago && new Date(u.em) >= ini && new Date(u.em) <= fim)
+        .map(({ p, u, i }) => ({ data: new Date(u.em), cliente: p.cliente_nome, descricao: `Combo ${p.combo_nome} · corte ${i + 1}/${p.total}`, tipo: 'Combo' as const, forma: u.forma || '—', valor: Number(u.valor || 0) })),
       ...vendas.map((v) => ({ data: new Date(v.created_at), cliente: v.cliente_nome || 'Balcão', descricao: `${v.quantidade}× ${v.produto_nome}`, tipo: 'Produto' as const, forma: v.forma_pagamento || '—', valor: v.quantidade * Number(v.preco_unit) })),
     ].sort((a, b) => b.data.getTime() - a.data.getTime())
     const servicos = lista.reduce((s, a) => s + totalAgendamento(a), 0)
     const produtos = vendas.reduce((s, v) => s + v.quantidade * Number(v.preco_unit), 0)
-    const combos = pacotes.reduce((s, p) => s + Number(p.valor), 0)
+    const lancCombos = lanc.filter((l) => l.tipo === 'Combo')
+    const combos = lancCombos.reduce((s, l) => s + l.valor, 0)
     const pagos = lista.filter((a) => !a.pacote_id).length
     const dias = eachDayOfInterval({ start: ini, end: fim }).map((d) => ({
       d,
@@ -66,7 +72,7 @@ export default function Financeiro() {
     const clientesUnicos = new Set(lista.map((a) => a.cliente_id || a.cliente_nome)).size
     return {
       lanc, servicos, produtos, combos, total: servicos + produtos + combos, atend: lista.length, clientesUnicos,
-      ticket: pagos ? (servicos + produtos) / pagos : 0, nCombos: pacotes.length,
+      ticket: pagos ? (servicos + produtos) / pagos : 0, nCombos: lancCombos.length,
       dias, formas: [...formas.entries()].sort((a, b) => b[1] - a[1]),
       topServ: [...servMap.entries()].sort((a, b) => b[1].v - a[1].v).slice(0, 5),
       topProd: [...prodMap.entries()].sort((a, b) => b[1].v - a[1].v).slice(0, 5),

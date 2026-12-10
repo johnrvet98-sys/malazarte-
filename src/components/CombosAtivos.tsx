@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Crown, Plus } from 'lucide-react'
+import { Crown, Plus, Wallet } from 'lucide-react'
 import { supabase, erroAmigavel } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { useData } from '../hooks/useData'
 import { useAcoes } from './Acoes'
 import type { Pacote } from '../lib/types'
-import { cn, fmt } from '../lib/utils'
-import { Pergunta, useToast } from './ui'
+import { brl, cn, FORMAS } from '../lib/utils'
+import { Button, Pergunta, useToast } from './ui'
 
 /** Clientes com combo: 4 bolinhas que ganham a coroa a cada corte confirmado */
 export default function CombosAtivos() {
@@ -16,6 +16,8 @@ export default function CombosAtivos() {
   const toast = useToast()
   const [lista, setLista] = useState<Pacote[]>([])
   const [usar, setUsar] = useState<Pacote | null>(null)
+  const [pagar, setPagar] = useState<Pacote | null>(null)
+  const [forma, setForma] = useState('Pix')
   const [renovar, setRenovar] = useState<Pacote | null>(null)
   const [ocupado, setOcupado] = useState(false)
   const [brilho, setBrilho] = useState<string | null>(null)
@@ -26,16 +28,24 @@ export default function CombosAtivos() {
       .order('created_at').then(({ data }) => setLista((data || []) as Pacote[]))
   }, [profile, versao])
 
-  async function confirmarCorte() {
+  // 1º "Confirmar corte?" → 2º "Efetuou o pagamento?"
+  function confirmarCorte() {
     if (!usar) return
+    setPagar(usar); setForma('Pix'); setUsar(null)
+  }
+
+  async function registrar(pago: boolean) {
+    if (!pagar) return
     setOcupado(true)
-    const { data, error } = await supabase.rpc('usar_combo', { p_pacote: usar.id })
+    const { data, error } = await supabase.rpc('usar_combo', { p_pacote: pagar.id, p_pago: pago, p_forma: pago ? forma : null })
     setOcupado(false)
-    if (error) { toast(erroAmigavel(error), 'erro'); setUsar(null); return }
+    if (error) { toast(erroAmigavel(error), 'erro'); setPagar(null); return }
     const pc = data as Pacote
-    setUsar(null); setBrilho(pc.id); setTimeout(() => setBrilho(null), 1200)
+    setPagar(null); setBrilho(pc.id); setTimeout(() => setBrilho(null), 1200)
     setLista((l) => l.map((x) => (x.id === pc.id ? pc : x)))
-    toast(`Corte ${pc.usos.length}/${pc.total} do combo de ${pc.cliente_nome} confirmado`)
+    toast(pago
+      ? `Corte ${pc.usos.length}/${pc.total} confirmado · ${brl(Number(pc.valor) / pc.total)} no financeiro`
+      : `Corte ${pc.usos.length}/${pc.total} do combo de ${pc.cliente_nome} confirmado`)
     atualizar()
     if (pc.status === 'completo') setTimeout(() => setRenovar(pc), 700)
   }
@@ -51,10 +61,6 @@ export default function CombosAtivos() {
 
   if (!lista.length) return null
 
-  const proximaData = (pc: Pacote) => {
-    const c = pc.cortes[pc.usos.length]
-    return c?.data ? fmt(c.data + 'T12:00:00', 'EEE dd/MM') + (c.hora ? ` às ${c.hora.slice(0, 5)}` : '') : null
-  }
 
   return (
     <section className="card p-4 sm:p-5">
@@ -66,7 +72,6 @@ export default function CombosAtivos() {
         {lista.map((pc) => {
           const usados = pc.usos.length
           const completo = pc.status === 'completo'
-          const prox = proximaData(pc)
           return (
             <li key={pc.id}>
               <button
@@ -109,6 +114,30 @@ export default function CombosAtivos() {
         texto={usar && <>{usar.cliente_nome} · corte {usar.usos.length + 1} de {usar.total}</>}
         onSim={confirmarCorte} onNao={() => setUsar(null)}
       />
+      {/* Pagamento do corte */}
+      {pagar && (
+        <div className="fixed inset-0 z-[55] flex items-center justify-center p-6">
+          <div className="absolute inset-0 bg-black/70 backdrop-blur-sm animate-fade" onClick={() => !ocupado && setPagar(null)} />
+          <div className="relative w-full max-w-sm rounded-3xl border border-gold-500/40 bg-ink-850 p-6 text-center shadow-gold animate-up">
+            <Wallet className="mx-auto h-11 w-11 text-gold-400 mb-2" />
+            <p className="font-display text-xl font-bold">O cliente efetuou o pagamento?</p>
+            <p className="text-sm text-ink-300 mt-1.5">
+              {pagar.cliente_nome} · corte {pagar.usos.length + 1} de {pagar.total}<br />
+              <span className="text-gold-300 font-semibold text-base">{brl(Number(pagar.valor) / pagar.total)}</span>
+              <span className="text-ink-400"> ({brl(pagar.valor)} ÷ {pagar.total})</span>
+            </p>
+            <div className="flex flex-wrap justify-center gap-2 mt-4">
+              {FORMAS.map((f) => <button key={f} className={cn('chip !py-1 text-sm', forma === f && 'chip-on')} onClick={() => setForma(f)}>{f}</button>)}
+            </div>
+            <div className="grid grid-cols-2 gap-3 mt-5">
+              <Button variant="soft" size="lg" onClick={() => registrar(false)} disabled={ocupado}>Não</Button>
+              <Button size="lg" onClick={() => registrar(true)} loading={ocupado}>Sim</Button>
+            </div>
+            <p className="text-xs text-ink-400 mt-3">Não: só marca a coroa, sem somar no financeiro.</p>
+          </div>
+        </div>
+      )}
+
       <Pergunta
         open={!!renovar} carregando={ocupado}
         icone={<Crown className="h-12 w-12 text-gold-400" />}
