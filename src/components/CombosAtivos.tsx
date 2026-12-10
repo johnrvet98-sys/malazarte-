@@ -78,7 +78,7 @@ export default function CombosAtivos() {
                   <p className="font-semibold truncate">{pc.cliente_nome}</p>
                   <p className="text-xs text-ink-400 truncate">{pc.combo_nome}</p>
                   <p className={cn('text-xs truncate', completo ? 'text-gold-300 font-semibold' : 'text-ink-300')}>
-                    {completo ? 'Completo · toque para renovar' : prox ? `Próximo: ${prox}` : `${usados}/${pc.total} cortes`}
+                    {completo ? 'Completo · toque para renovar' : `${usados} de ${pc.total} cortes · toque quando vier`}
                   </p>
                 </div>
                 <div className="flex gap-1.5 shrink-0">

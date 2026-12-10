@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
-import { addDays, format } from 'date-fns'
-import { Search, UserPlus, Crown, Receipt, X } from 'lucide-react'
+import { useNavigate } from 'react-router-dom'
+import { Search, UserPlus, Receipt, X } from 'lucide-react'
 import { supabase, erroAmigavel } from '../lib/supabase'
 import { useData } from '../hooks/useData'
 import type { Cliente, Pacote } from '../lib/types'
-import { brl, cn, fmt, FORMAS, mascaraTelefone, soDigitos } from '../lib/utils'
-import { Button, Field, Sheet, useToast } from './ui'
+import { brl, cn, FORMAS, mascaraTelefone, soDigitos } from '../lib/utils'
+import { Button, Sheet, useToast } from './ui'
 
 export interface ComboOpts { cliente?: Cliente | null; servicoId?: string | null; renova?: Pacote | null }
 
@@ -13,6 +13,7 @@ export interface ComboOpts { cliente?: Cliente | null; servicoId?: string | null
 export default function ComboVenda({ opts, onClose }: { opts: ComboOpts | null; onClose: () => void }) {
   const { servicos, clientes, atualizar } = useData()
   const toast = useToast()
+  const nav = useNavigate()
   const combos = servicos.filter((s) => s.ativo && s.combo_itens)
 
   const [cliente, setCliente] = useState<Cliente | null>(null)
@@ -22,7 +23,6 @@ export default function ComboVenda({ opts, onClose }: { opts: ComboOpts | null; 
   const [telNovo, setTelNovo] = useState('')
   const [servicoId, setServicoId] = useState<string | null>(null)
   const [valor, setValor] = useState('')
-  const [cortes, setCortes] = useState<{ data: string; hora: string }[]>([])
   const [forma, setForma] = useState('Pix')
   const [salvando, setSalvando] = useState(false)
 
@@ -30,14 +30,10 @@ export default function ComboVenda({ opts, onClose }: { opts: ComboOpts | null; 
     if (!opts) return
     const c = opts.cliente || (opts.renova?.cliente_id ? clientes.find((x) => x.id === opts.renova!.cliente_id) : null) || null
     setCliente(c); setBusca(''); setNovo(false); setNomeNovo(''); setTelNovo(''); setForma('Pix')
-    const sid = opts.servicoId || opts.renova?.servico_id || combos[0]?.id || null
+    const sid = opts.servicoId || opts.renova?.servico_id || null
     setServicoId(sid)
     const sv = combos.find((x) => x.id === sid)
-    setValor(opts.renova ? String(opts.renova.valor).replace('.', ',') : sv ? String(sv.preco).replace('.', ',') : '')
-    // datas: uma por semana, começando hoje (ou na semana seguinte ao último corte, na renovação)
-    const ultima = opts.renova?.cortes?.length ? new Date(opts.renova.cortes[opts.renova.cortes.length - 1].data + 'T12:00:00') : null
-    const ini = ultima && ultima > new Date() ? addDays(ultima, 7) : new Date()
-    setCortes([0, 1, 2, 3].map((i) => ({ data: format(addDays(ini, i * 7), 'yyyy-MM-dd'), hora: '' })))
+    setValor(sv ? String(sv.preco).replace('.', ',') : '')
   }, [opts]) // eslint-disable-line
 
   const sv = combos.find((x) => x.id === servicoId)
@@ -54,9 +50,8 @@ export default function ComboVenda({ opts, onClose }: { opts: ComboOpts | null; 
   }
 
   async function confirmar() {
-    if (!sv) return toast('Escolha o combo', 'erro')
+    if (!sv) return toast('Toque em um dos combos cadastrados', 'erro')
     if (!valor || isNaN(preco)) return toast('Informe o valor do combo', 'erro')
-    if (cortes.some((c) => !c.data)) return toast('Coloque a data de cada corte', 'erro')
     setSalvando(true)
     try {
       let cli = cliente
@@ -68,7 +63,7 @@ export default function ComboVenda({ opts, onClose }: { opts: ComboOpts | null; 
       }
       const { error } = await supabase.rpc('criar_combo', {
         p_cliente: cli.id, p_servico: sv.id, p_valor: preco, p_forma: forma,
-        p_cortes: cortes.map((c) => ({ data: c.data, hora: c.hora || null })),
+        p_cortes: [1, 2, 3, 4].map(() => ({ data: null, hora: null })),
         p_renova: opts?.renova?.id ?? null,
       })
       if (error) throw error
@@ -85,7 +80,7 @@ export default function ComboVenda({ opts, onClose }: { opts: ComboOpts | null; 
       footer={
         <div className="flex items-center gap-3">
           <div className="flex-1">
-            <p className="text-xs text-ink-400">Recebe agora · {cortes.length} cortes</p>
+            <p className="text-xs text-ink-400">{sv ? `${sv.nome} · 4 cortes` : 'Escolha o combo'}</p>
             <p className="font-display text-2xl font-bold gold-text">{valor && !isNaN(preco) ? brl(preco) : '—'}</p>
           </div>
           <Button size="lg" onClick={confirmar} loading={salvando}><Receipt className="h-5 w-5" /> Confirmar</Button>
@@ -126,42 +121,25 @@ export default function ComboVenda({ opts, onClose }: { opts: ComboOpts | null; 
           )}
         </section>
 
-        {/* Combo e valor */}
+        {/* Combo */}
         <section>
-          <span className="label">Combo</span>
+          <span className="label">Combo <span className="normal-case text-ink-400">(toque em um)</span></span>
           {combos.length === 0 ? (
-            <p className="text-sm text-ink-300">Crie os combos em <b>Serviços e combos → Combos</b>.</p>
+            <div className="rounded-xl border border-dashed border-ink-600 p-4 text-sm text-ink-300">
+              Você ainda não tem combos cadastrados.
+              <button className="block mt-2 text-gold-300 font-semibold" onClick={() => { onClose(); nav('/servicos') }}>Cadastrar combos →</button>
+            </div>
           ) : (
             <div className="space-y-2">
               {combos.map((c) => (
                 <button key={c.id} onClick={() => escolherCombo(c.id)}
                   className={cn('w-full flex items-center justify-between rounded-xl border px-4 py-3 text-left transition', servicoId === c.id ? 'border-gold-500 bg-gold-500/15' : 'border-ink-600 bg-ink-800')}>
-                  <span className={cn('font-medium', servicoId === c.id && 'text-gold-300')}>{c.nome}</span>
+                  <span className={cn('font-medium', servicoId === c.id && 'text-gold-300')}>{servicoId === c.id && '✓ '}{c.nome}</span>
                   <span className="text-sm text-ink-300 tabular-nums">{brl(c.preco)}</span>
                 </button>
               ))}
             </div>
           )}
-          <Field label="Valor do combo (pode alterar)" className="mt-3">
-            <input className="input text-lg font-semibold" inputMode="decimal" value={valor} onChange={(e) => setValor(e.target.value)} />
-          </Field>
-        </section>
-
-        {/* Datas dos cortes */}
-        <section>
-          <span className="label">Datas dos {cortes.length} cortes</span>
-          <div className="space-y-2">
-            {cortes.map((c, i) => (
-              <div key={i} className="flex items-center gap-2">
-                <span className="h-10 w-10 shrink-0 rounded-xl bg-gold-500/15 text-gold-300 grid place-items-center"><Crown className="h-5 w-5" /></span>
-                <input type="date" className="input flex-1 min-w-0" value={c.data}
-                  onChange={(e) => setCortes((l) => l.map((x, j) => (j === i ? { ...x, data: e.target.value } : x)))} />
-                <input type="time" step={900} className="input w-[118px]" value={c.hora} aria-label={`Horário do corte ${i + 1}`}
-                  onChange={(e) => setCortes((l) => l.map((x, j) => (j === i ? { ...x, hora: e.target.value } : x)))} />
-              </div>
-            ))}
-          </div>
-          <p className="text-xs text-ink-400 mt-2">Com horário, o corte também entra na agenda. Sem horário, fica só a data. {cortes[0]?.data && `1º corte: ${fmt(cortes[0].data + 'T12:00:00', "EEEE, dd/MM")}.`}</p>
         </section>
 
         <section>
