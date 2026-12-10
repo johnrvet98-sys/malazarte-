@@ -102,7 +102,8 @@ export default function Layout() {
       </aside>
 
       {/* Topo no celular: logo à esquerda, menu no canto superior direito */}
-      <header className="lg:hidden sticky top-0 z-30 flex items-center justify-between gap-3 px-4 h-14 bg-ink-900/90 backdrop-blur border-b border-ink-800">
+      <header className="lg:hidden sticky top-0 z-30 bg-ink-900/90 backdrop-blur border-b border-ink-800 pt-safe-top">
+        <div className="flex items-center justify-between gap-3 px-4 h-14">
         <button onClick={() => nav('/')} className="flex items-center gap-2.5 min-w-0">
           <img src="/logo.png" alt="" className="h-8 w-8 rounded-full" />
           <span className="font-display font-bold tracking-wide gold-text">MALAZARTE</span>
@@ -115,6 +116,7 @@ export default function Layout() {
         >
           <Menu className="h-6 w-6" />
         </button>
+        </div>
       </header>
 
       {/* Gaveta que abre pela esquerda */}
@@ -125,12 +127,12 @@ export default function Layout() {
         />
         <aside
           className={cn(
-            'absolute inset-y-0 left-0 w-[84%] max-w-xs bg-ink-900 border-r border-ink-700 shadow-2xl transition-transform duration-200 ease-out',
+            'absolute inset-y-0 left-0 w-[84%] max-w-xs bg-ink-900 border-r border-ink-700 shadow-2xl transition-transform duration-200 ease-out pt-safe-top',
             aberto ? 'translate-x-0' : '-translate-x-full',
           )}
           aria-hidden={!aberto}
         >
-          <button onClick={() => setAberto(false)} className="absolute right-3 top-6 h-9 w-9 grid place-items-center rounded-lg text-ink-300 hover:bg-ink-800" aria-label="Fechar menu">
+          <button onClick={() => setAberto(false)} className="absolute right-3 top-[calc(env(safe-area-inset-top)+1.5rem)] h-9 w-9 grid place-items-center rounded-lg text-ink-300 hover:bg-ink-800" aria-label="Fechar menu">
             <X className="h-5 w-5" />
           </button>
           <Navegacao onNavegar={() => setAberto(false)} />
