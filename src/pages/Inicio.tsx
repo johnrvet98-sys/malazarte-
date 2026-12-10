@@ -3,13 +3,14 @@ import { Link } from 'react-router-dom'
 import { differenceInDays, differenceInMinutes, endOfDay, startOfDay, startOfWeek, subDays } from 'date-fns'
 import {
   Plus, CalendarClock, Wallet, TrendingUp, Scissors, AlertTriangle, Cake, MessageCircle, ShieldCheck,
-  ChevronRight, Receipt, Coffee, UserRoundX, UserPlus2, CalendarPlus, Users, Timer, Play, Check,
+  ChevronRight, Receipt, Coffee, UserRoundX, UserPlus2, CalendarPlus, Users, Timer, Play, Check, Crown,
 } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { useData } from '../hooks/useData'
 import { useAcoes } from '../components/Acoes'
 import { useWhatsApp } from '../hooks/useWhatsApp'
+import CombosAtivos from '../components/CombosAtivos'
 import type { Agendamento, VendaProduto } from '../lib/types'
 import { brl, cn, duracaoTexto, emAberto, fmt, hora, minutosEntre, saudacao, STATUS, totalAgendamento } from '../lib/utils'
 import { Button, Carregando } from '../components/ui'
@@ -126,6 +127,14 @@ export default function Inicio() {
           <p className="font-display text-lg font-bold mt-2 leading-tight">Agendar horário</p>
           <p className="text-xs text-ink-400">Marcar para outro momento</p>
         </button>
+        <button onClick={() => acoes.combo()} className="col-span-2 card rounded-2xl px-4 py-3.5 flex items-center gap-3 text-left border-gold-500/30 hover:border-gold-500/60 active:scale-[.99] transition">
+          <span className="h-11 w-11 shrink-0 rounded-xl bg-gold-500/15 grid place-items-center"><Crown className="h-6 w-6 text-gold-400" /></span>
+          <span className="flex-1">
+            <span className="block font-display text-lg font-bold leading-tight">Combo</span>
+            <span className="block text-xs text-ink-400">Pacote de 4 cortes pago na hora</span>
+          </span>
+          <ChevronRight className="h-5 w-5 text-gold-400" />
+        </button>
       </div>
 
       {wa.configurado && wa.status !== 'conectado' && (
@@ -215,6 +224,8 @@ export default function Inicio() {
           </ul>
         </section>
       )}
+
+      <CombosAtivos />
 
       {/* Números */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">

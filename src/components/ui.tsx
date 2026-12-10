@@ -183,3 +183,25 @@ export function Qtd({ valor, onChange, max }: { valor: number; onChange: (n: num
     </div>
   )
 }
+
+/* ---------------- Pergunta (mensagem flutuante Sim / Não) ---------------- */
+export function Pergunta({ open, titulo, texto, icone, sim = 'Sim', nao = 'Não', onSim, onNao, onFechar, carregando }: {
+  open: boolean; titulo: string; texto?: ReactNode; icone?: ReactNode; sim?: string; nao?: string
+  onSim: () => void; onNao: () => void; onFechar?: () => void; carregando?: boolean
+}) {
+  if (!open) return null
+  return (
+    <div className="fixed inset-0 z-[55] flex items-center justify-center p-6">
+      <div className="absolute inset-0 bg-black/70 backdrop-blur-sm animate-fade" onClick={onFechar || onNao} />
+      <div className="relative w-full max-w-sm rounded-3xl border border-gold-500/40 bg-ink-850 p-6 text-center shadow-gold animate-up">
+        {icone && <div className="mx-auto mb-3 grid place-items-center">{icone}</div>}
+        <p className="font-display text-xl font-bold">{titulo}</p>
+        {texto && <div className="text-sm text-ink-300 mt-1.5">{texto}</div>}
+        <div className="grid grid-cols-2 gap-3 mt-5">
+          <Button variant="soft" size="lg" onClick={onNao} disabled={carregando}>{nao}</Button>
+          <Button size="lg" onClick={onSim} loading={carregando}>{sim}</Button>
+        </div>
+      </div>
+    </div>
+  )
+}

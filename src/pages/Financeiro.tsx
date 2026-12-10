@@ -2,17 +2,17 @@ import { useEffect, useMemo, useState } from 'react'
 import {
   addMonths, addWeeks, eachDayOfInterval, endOfMonth, endOfWeek, isSameDay, startOfMonth, startOfWeek,
 } from 'date-fns'
-import { ChevronLeft, ChevronRight, Download, Scissors, ShoppingBag, Users, Receipt, Lock } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, Scissors, ShoppingBag, Users, Receipt, Lock, Crown } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { useData } from '../hooks/useData'
-import type { Agendamento, VendaProduto } from '../lib/types'
+import type { Agendamento, Pacote, VendaProduto } from '../lib/types'
 import { baixarCSV, brl, cn, fmt, totalAgendamento } from '../lib/utils'
 import { Button, Carregando, Segmented } from '../components/ui'
 
 type Periodo = 'semana' | 'mes'
 
-interface Lanc { data: Date; cliente: string; descricao: string; tipo: 'Serviço' | 'Produto'; forma: string; valor: number }
+interface Lanc { data: Date; cliente: string; descricao: string; tipo: 'Serviço' | 'Produto' | 'Combo'; forma: string; valor: number }
 
 export default function Financeiro() {
   const { profile } = useAuth()
@@ -21,6 +21,7 @@ export default function Financeiro() {
   const [ref, setRef] = useState(new Date())
   const [ags, setAgs] = useState<Agendamento[] | null>(null)
   const [vendas, setVendas] = useState<VendaProduto[]>([])
+  const [pacotes, setPacotes] = useState<Pacote[]>([])
 
   const ini = periodo === 'semana' ? startOfWeek(ref, { weekStartsOn: 1 }) : startOfMonth(ref)
   const fim = periodo === 'semana' ? endOfWeek(ref, { weekStartsOn: 1 }) : endOfMonth(ref)
@@ -33,20 +34,25 @@ export default function Financeiro() {
         .gte('concluido_em', ini.toISOString()).lte('concluido_em', fim.toISOString()).order('concluido_em'),
       supabase.from('vendas_produtos').select('*').eq('barbeiro_id', profile.id)
         .gte('created_at', ini.toISOString()).lte('created_at', fim.toISOString()).order('created_at'),
-    ]).then(([a, v]) => { setAgs((a.data || []) as Agendamento[]); setVendas((v.data || []) as VendaProduto[]) })
+      supabase.from('pacotes').select('*').eq('barbeiro_id', profile.id)
+        .gte('created_at', ini.toISOString()).lte('created_at', fim.toISOString()),
+    ]).then(([a, v, p]) => { setAgs((a.data || []) as Agendamento[]); setVendas((v.data || []) as VendaProduto[]); setPacotes((p.data || []) as Pacote[]) })
   }, [profile, versao, ini.getTime(), fim.getTime()]) // eslint-disable-line
 
   const r = useMemo(() => {
     const lista = ags || []
     const lanc: Lanc[] = [
       ...lista.map((a) => ({ data: new Date(a.concluido_em!), cliente: a.cliente_nome, descricao: a.servico_nome, tipo: 'Serviço' as const, forma: a.forma_pagamento || '—', valor: totalAgendamento(a) })),
+      ...pacotes.map((p) => ({ data: new Date(p.created_at), cliente: p.cliente_nome, descricao: `Combo ${p.total} cortes: ${p.combo_nome}`, tipo: 'Combo' as const, forma: p.forma_pagamento || '—', valor: Number(p.valor) })),
       ...vendas.map((v) => ({ data: new Date(v.created_at), cliente: v.cliente_nome || 'Balcão', descricao: `${v.quantidade}× ${v.produto_nome}`, tipo: 'Produto' as const, forma: v.forma_pagamento || '—', valor: v.quantidade * Number(v.preco_unit) })),
     ].sort((a, b) => b.data.getTime() - a.data.getTime())
     const servicos = lista.reduce((s, a) => s + totalAgendamento(a), 0)
     const produtos = vendas.reduce((s, v) => s + v.quantidade * Number(v.preco_unit), 0)
+    const combos = pacotes.reduce((s, p) => s + Number(p.valor), 0)
+    const pagos = lista.filter((a) => !a.pacote_id).length
     const dias = eachDayOfInterval({ start: ini, end: fim }).map((d) => ({
       d,
-      serv: lanc.filter((l) => l.tipo === 'Serviço' && isSameDay(l.data, d)).reduce((s, l) => s + l.valor, 0),
+      serv: lanc.filter((l) => l.tipo !== 'Produto' && isSameDay(l.data, d)).reduce((s, l) => s + l.valor, 0),
       prod: lanc.filter((l) => l.tipo === 'Produto' && isSameDay(l.data, d)).reduce((s, l) => s + l.valor, 0),
     }))
     const formas = new Map<string, number>()
@@ -59,13 +65,13 @@ export default function Financeiro() {
     vendas.forEach((v) => { const x = prodMap.get(v.produto_nome) || { n: 0, v: 0 }; prodMap.set(v.produto_nome, { n: x.n + v.quantidade, v: x.v + v.quantidade * Number(v.preco_unit) }) })
     const clientesUnicos = new Set(lista.map((a) => a.cliente_id || a.cliente_nome)).size
     return {
-      lanc, servicos, produtos, total: servicos + produtos, atend: lista.length, clientesUnicos,
-      ticket: lista.length ? (servicos + produtos) / lista.length : 0,
+      lanc, servicos, produtos, combos, total: servicos + produtos + combos, atend: lista.length, clientesUnicos,
+      ticket: pagos ? (servicos + produtos) / pagos : 0, nCombos: pacotes.length,
       dias, formas: [...formas.entries()].sort((a, b) => b[1] - a[1]),
       topServ: [...servMap.entries()].sort((a, b) => b[1].v - a[1].v).slice(0, 5),
       topProd: [...prodMap.entries()].sort((a, b) => b[1].v - a[1].v).slice(0, 5),
     }
-  }, [ags, vendas]) // eslint-disable-line
+  }, [ags, vendas, pacotes]) // eslint-disable-line
 
   const max = Math.max(...r.dias.map((d) => d.serv + d.prod), 1)
   const titulo = periodo === 'semana'
@@ -105,9 +111,10 @@ export default function Financeiro() {
           <div className="relative overflow-hidden rounded-3xl border border-gold-500/30 bg-gradient-to-br from-ink-800 to-ink-950 p-5">
             <p className="text-xs uppercase tracking-[.2em] text-gold-400 font-semibold">Total {periodo === 'semana' ? 'da semana' : 'do mês'}</p>
             <p className="font-display text-4xl sm:text-5xl font-bold gold-text mt-1 tabular-nums">{brl(r.total)}</p>
-            <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
               <Info icon={<Scissors />} label="Serviços" valor={brl(r.servicos)} />
               <Info icon={<ShoppingBag />} label="Produtos" valor={brl(r.produtos)} />
+              <Info icon={<Crown />} label="Combos" valor={`${brl(r.combos)}${r.nCombos ? ` · ${r.nCombos}` : ''}`} />
               <Info icon={<Receipt />} label="Atendimentos" valor={`${r.atend} · ${brl(r.ticket)} médio`} />
               <Info icon={<Users />} label="Clientes" valor={String(r.clientesUnicos)} />
             </div>
@@ -159,8 +166,8 @@ export default function Financeiro() {
               <ul className="divide-y divide-ink-700">
                 {r.lanc.map((l, i) => (
                   <li key={i} className="flex items-center gap-3 px-4 py-2.5">
-                    <div className={cn('h-8 w-8 rounded-lg grid place-items-center', l.tipo === 'Serviço' ? 'bg-gold-500/15 text-gold-400' : 'bg-ink-700 text-gold-200')}>
-                      {l.tipo === 'Serviço' ? <Scissors className="h-4 w-4" /> : <ShoppingBag className="h-4 w-4" />}
+                    <div className={cn('h-8 w-8 rounded-lg grid place-items-center', l.tipo === 'Produto' ? 'bg-ink-700 text-gold-200' : 'bg-gold-500/15 text-gold-400')}>
+                      {l.tipo === 'Serviço' ? <Scissors className="h-4 w-4" /> : l.tipo === 'Combo' ? <Crown className="h-4 w-4" /> : <ShoppingBag className="h-4 w-4" />}
                     </div>
                     <div className="flex-1 min-w-0">
                       <p className="text-sm font-medium truncate">{l.cliente} <span className="text-ink-400 font-normal">· {l.descricao}</span></p>

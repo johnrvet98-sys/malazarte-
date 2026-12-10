@@ -8,6 +8,7 @@ import { brl, cn, duracaoTexto, emAberto, fmt, hora, minutosEntre, STATUS, total
 import AgendamentoForm, { type NovoOpts } from './AgendamentoForm'
 import Comanda from './Comanda'
 import Chegada from './Chegada'
+import ComboVenda, { type ComboOpts } from './ComboVenda'
 import { Button, Sheet, useToast } from './ui'
 
 interface Acoes {
@@ -16,6 +17,7 @@ interface Acoes {
   vender: (cliente: Cliente | null) => void
   fechar: (a: Agendamento) => void
   chegada: () => void
+  combo: (o?: ComboOpts) => void
   comecar: (a: Agendamento) => Promise<void>
 }
 const Ctx = createContext<Acoes>(null as unknown as Acoes)
@@ -27,6 +29,7 @@ export function AcoesProvider({ children }: { children: ReactNode }) {
   const [comanda, setComanda] = useState<Agendamento | null>(null)
   const [venda, setVenda] = useState<{ cliente: Cliente | null } | null>(null)
   const [chegada, setChegada] = useState(false)
+  const [combo, setCombo] = useState<ComboOpts | null>(null)
   const { atualizar } = useData()
   const toast = useToast()
 
@@ -36,6 +39,7 @@ export function AcoesProvider({ children }: { children: ReactNode }) {
     vender: (cliente) => setVenda({ cliente }),
     fechar: setComanda,
     chegada: () => setChegada(true),
+    combo: (o) => setCombo(o || {}),
     comecar: async (a) => {
       const { error } = await supabase.from('agendamentos')
         .update({ status: 'atendendo', iniciado_em: new Date().toISOString() }).eq('id', a.id)
@@ -57,6 +61,7 @@ export function AcoesProvider({ children }: { children: ReactNode }) {
         onComecar={async (a) => { setDetalhe(null); await acoes.comecar(a) }}
       />
       <Chegada open={chegada} onClose={() => setChegada(false)} />
+      <ComboVenda opts={combo} onClose={() => setCombo(null)} />
       <Comanda agendamento={comanda} vendaCliente={venda} onClose={() => { setComanda(null); setVenda(null) }} />
     </Ctx.Provider>
   )
@@ -138,7 +143,7 @@ function Detalhe({ ag, onClose, onEditar, onFechar, onComecar }: {
         )}
         {aberto && (
           <Button className="w-full" size="lg" onClick={() => onFechar(ag)}>
-            <Receipt className="h-5 w-5" /> {chegou ? 'Finalizar e receber' : 'Fechar atendimento'}
+            <Receipt className="h-5 w-5" /> {ag.pacote_id ? 'Confirmar corte do combo' : chegou ? 'Finalizar e receber' : 'Fechar atendimento'}
           </Button>
         )}
         <div className="grid grid-cols-2 gap-2">

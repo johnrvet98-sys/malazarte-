@@ -71,6 +71,7 @@ export interface Agendamento {
   concluido_em: string | null
   lembrete_enviado_em: string | null
   ordem_chegada: boolean
+  pacote_id?: string | null
   numero_chegada: number | null
   iniciado_em: string | null
   confirmado_whatsapp_em: string | null
@@ -96,4 +97,20 @@ export interface AgendaItem {
   inicio: string
   fim: string
   status: StatusAg
+}
+
+export interface Pacote {
+  id: string
+  barbeiro_id: string
+  cliente_id: string | null
+  cliente_nome: string
+  servico_id: string | null
+  combo_nome: string
+  valor: number
+  forma_pagamento: string | null
+  total: number
+  cortes: { data: string; hora: string | null }[]
+  usos: { em: string; agendamento_id: string | null }[]
+  status: 'ativo' | 'completo' | 'encerrado' | 'renovado'
+  created_at: string
 }
