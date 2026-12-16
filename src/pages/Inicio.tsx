@@ -12,7 +12,7 @@ import { useAcoes } from '../components/Acoes'
 import { useWhatsApp } from '../hooks/useWhatsApp'
 import CombosAtivos from '../components/CombosAtivos'
 import type { Agendamento, VendaProduto } from '../lib/types'
-import { brl, cn, duracaoTexto, emAberto, fmt, hora, minutosEntre, saudacao, STATUS, totalAgendamento } from '../lib/utils'
+import { ABERTOS, brl, cn, duracaoTexto, emAberto, fmt, hora, minutosEntre, saudacao, STATUS, totalAgendamento } from '../lib/utils'
 import { Button, Carregando } from '../components/ui'
 
 export default function Inicio() {
@@ -25,6 +25,8 @@ export default function Inicio() {
   const [semana, setSemana] = useState({ servicos: 0, produtos: 0, atend: 0 })
   const [historico, setHistorico] = useState<Agendamento[]>([])
   const [pendentes, setPendentes] = useState(0)
+  const [esquecidos, setEsquecidos] = useState<Agendamento[]>([])
+  const [verEsq, setVerEsq] = useState(false)
   const [agora, setAgora] = useState(new Date())
 
   useEffect(() => { const t = setInterval(() => setAgora(new Date()), 30000); return () => clearInterval(t) }, [])
@@ -39,8 +41,11 @@ export default function Inicio() {
       supabase.from('vendas_produtos').select('*').eq('barbeiro_id', profile.id).gte('created_at', w0.toISOString()),
       supabase.from('agendamentos').select('*').eq('barbeiro_id', profile.id).eq('status', 'concluido')
         .gte('concluido_em', subDays(new Date(), 150).toISOString()).order('concluido_em', { ascending: false }),
+      supabase.from('agendamentos').select('*').eq('barbeiro_id', profile.id).in('status', ABERTOS)
+        .lt('inicio', d0.toISOString()).gte('inicio', subDays(d0, 60).toISOString()).order('inicio', { ascending: false }),
       isAdmin ? supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('status', 'pendente') : Promise.resolve({ count: 0 }),
-    ]).then(([a, v, h, p]) => {
+    ]).then(([a, v, h, e, p]) => {
+      setEsquecidos((e.data || []) as Agendamento[])
       setHoje((a.data || []) as Agendamento[])
       const vendas = (v.data || []) as VendaProduto[]
       setVendasHoje(vendas.filter((x) => new Date(x.created_at) >= d0))
@@ -151,6 +156,27 @@ export default function Inicio() {
           <span className="flex-1 text-sm"><b>{pendentes}</b> barbeiro{pendentes > 1 ? 's' : ''} aguardando sua aprovação</span>
           <ChevronRight className="h-4 w-4 text-gold-400" />
         </Link>
+      )}
+
+      {esquecidos.length > 0 && (
+        <div className="rounded-2xl border border-amber-500/40 bg-amber-500/5">
+          <button onClick={() => setVerEsq((v) => !v)} className="w-full flex items-center gap-3 px-4 py-3 text-left">
+            <AlertTriangle className="h-5 w-5 text-amber-400 shrink-0" />
+            <span className="flex-1 text-sm"><b>{esquecidos.length}</b> atendimento{esquecidos.length > 1 ? 's' : ''} de dias anteriores {esquecidos.length > 1 ? 'ficaram' : 'ficou'} em aberto. Feche ou marque o que aconteceu para o financeiro ficar certo.</span>
+            <ChevronRight className={cn('h-4 w-4 text-amber-400 transition', verEsq && 'rotate-90')} />
+          </button>
+          {verEsq && (
+            <div className="border-t border-amber-500/20 divide-y divide-ink-700">
+              {esquecidos.map((a) => (
+                <button key={a.id} onClick={() => acoes.abrir(a)} className="w-full flex items-center gap-3 px-4 py-2.5 text-left hover:bg-ink-800/60">
+                  <span className="text-xs text-ink-400 w-20 shrink-0">{fmt(a.inicio, 'dd/MM HH:mm')}</span>
+                  <span className="flex-1 min-w-0 truncate text-sm">{a.cliente_nome}<span className="text-ink-400"> · {a.servico_nome}</span></span>
+                  <span className="text-[11px] px-2 py-0.5 rounded-full bg-ink-800 text-ink-300 shrink-0">{STATUS[a.status]?.label || a.status}</span>
+                </button>
+              ))}
+            </div>
+          )}
+        </div>
       )}
 
       {/* Próximo cliente */}
