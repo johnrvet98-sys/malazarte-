@@ -3,21 +3,21 @@ import {
   addMonths, eachDayOfInterval, endOfMonth, endOfWeek, isSameMonth, startOfMonth,
   addDays, differenceInMinutes, endOfDay, format, isSameDay, isToday, startOfDay, startOfWeek,
 } from 'date-fns'
-import { ChevronLeft, ChevronRight, LayoutGrid, Rows3, Plus, Lock, CalendarDays } from 'lucide-react'
-import { supabase } from '../lib/supabase'
+import { ChevronLeft, ChevronRight, LayoutGrid, Rows3, Plus, Lock, CalendarDays, Ban, Trash2 } from 'lucide-react'
+import { supabase, erroAmigavel } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { useData } from '../hooks/useData'
 import { useAcoes } from '../components/Acoes'
-import type { AgendaItem, Agendamento } from '../lib/types'
+import type { AgendaItem, Agendamento, Bloqueio } from '../lib/types'
 import { brl, cn, emAberto, fmt, hora, minutosDe, STATUS, totalAgendamento } from '../lib/utils'
-import { Avatar, Button, Segmented, useToast } from '../components/ui'
+import { Avatar, Button, Field, Segmented, Sheet, useToast } from '../components/ui'
 
 type Modo = 'grade' | 'moderna' | 'mes'
 const PX_MIN = 1.6 // altura (px) por minuto na grade
 
 export default function Agenda() {
   const { profile } = useAuth()
-  const { equipe, versao } = useData()
+  const { equipe, versao, atualizar } = useData()
   const acoes = useAcoes()
   const toast = useToast()
   const [modo, setModo] = useState<Modo>(() => (localStorage.getItem('agenda-modo') as Modo) || 'moderna')
@@ -26,6 +26,8 @@ export default function Agenda() {
   const [equipeAg, setEquipeAg] = useState<AgendaItem[]>([])
   const [semana, setSemana] = useState<Agendamento[]>([])
   const [agora, setAgora] = useState(new Date())
+  const [bloqs, setBloqs] = useState<Bloqueio[]>([])
+  const [bloquear, setBloquear] = useState<{ de: Date; ate: Date } | null>(null)
 
   useEffect(() => { try { localStorage.setItem('agenda-modo', modo) } catch { /* ok */ } }, [modo])
   useEffect(() => { const t = setInterval(() => setAgora(new Date()), 60000); return () => clearInterval(t) }, [])
@@ -36,6 +38,8 @@ export default function Agenda() {
     const a = startOfDay(dia).toISOString(), b = endOfDay(dia).toISOString()
     supabase.from('agendamentos').select('*').eq('barbeiro_id', profile.id).gte('inicio', a).lte('inicio', b).order('inicio')
       .then(({ data }) => setMeus((data || []) as Agendamento[]))
+    supabase.from('bloqueios').select('*').eq('barbeiro_id', profile.id).lt('inicio', b).gt('fim', a).order('inicio')
+      .then(({ data }) => setBloqs((data || []) as Bloqueio[]))
     supabase.rpc('agenda_equipe', { p_inicio: a, p_fim: b })
       .then(({ data }) => setEquipeAg((data || []) as AgendaItem[]))
   }, [dia, profile, versao])
@@ -104,14 +108,23 @@ export default function Agenda() {
         </h2>
       )}
       {modo !== 'grade'
-        ? <Lista dia={dia} meus={meus} agora={agora} />
-        : <Grade dia={dia} meus={meus} equipeAg={equipeAg} agora={agora} onOutro={() => toast('Você só pode agendar na sua coluna', 'erro')} />}
+        ? <Lista dia={dia} meus={meus} bloqs={bloqs} agora={agora} onBloquear={(de, ate) => setBloquear({ de, ate })} onDesbloquear={desbloquear} />
+        : <Grade dia={dia} meus={meus} equipeAg={equipeAg} agora={agora} onOutro={() => toast('Você só pode agendar na sua coluna', 'erro')} onDesbloquear={desbloquear} />}
+
+      <FormBloqueio valor={bloquear} onClose={() => setBloquear(null)} onSalvo={() => { setBloquear(null); atualizar() }} />
 
       <button onClick={() => acoes.novo({ inicio: sugerirInicio(dia) })} className="sm:hidden fixed right-4 bottom-[calc(1.5rem+env(safe-area-inset-bottom))] z-20 h-14 w-14 rounded-full gold-bg text-ink-950 shadow-gold grid place-items-center" aria-label="Novo agendamento">
         <Plus className="h-7 w-7" />
       </button>
     </div>
   )
+
+  async function desbloquear(id: string, motivo: string) {
+    if (!confirm(`Liberar o horário bloqueado (${motivo})?`)) return
+    const { error } = await supabase.from('bloqueios').delete().eq('id', id)
+    if (error) return toast(erroAmigavel(error), 'erro')
+    toast('Horário liberado'); atualizar()
+  }
 
   function sugerirInicio(d: Date) {
     if (isToday(d)) return undefined
@@ -122,7 +135,10 @@ export default function Agenda() {
 }
 
 /* ================= LISTA (formato moderno) ================= */
-function Lista({ dia, meus, agora }: { dia: Date; meus: Agendamento[]; agora: Date }) {
+function Lista({ dia, meus, bloqs, agora, onBloquear, onDesbloquear }: {
+  dia: Date; meus: Agendamento[]; bloqs: Bloqueio[]; agora: Date
+  onBloquear: (de: Date, ate: Date) => void; onDesbloquear: (id: string, motivo: string) => void
+}) {
   const { profile } = useAuth()
   const acoes = useAcoes()
   const ativos = meus.filter((a) => a.status !== 'cancelado')
@@ -136,36 +152,55 @@ function Lista({ dia, meus, agora }: { dia: Date; meus: Agendamento[]; agora: Da
     const ini = new Date(dia); ini.setHours(hi, mi, 0, 0)
     const fim = new Date(dia); fim.setHours(hf, mf, 0, 0)
     let cursor = isToday(dia) && agora > ini ? arred15(agora) : ini
-    const out: ({ tipo: 'ag'; a: Agendamento } | { tipo: 'livre'; de: Date; ate: Date })[] = []
-    for (const a of meus) {
-      const i = new Date(a.inicio), f = new Date(a.fim)
-      const conta = a.status !== 'cancelado' && a.status !== 'faltou'
+    const out: ({ tipo: 'ag'; a: Agendamento } | { tipo: 'livre'; de: Date; ate: Date } | { tipo: 'bloq'; b: Bloqueio })[] = []
+    const itens = [...meus.map((a) => ({ ini: a.inicio, ag: a, bl: null as Bloqueio | null })), ...bloqs.map((b) => ({ ini: b.inicio, ag: null as Agendamento | null, bl: b }))]
+      .sort((x, y) => x.ini.localeCompare(y.ini))
+    for (const it of itens) {
+      const src = it.ag || it.bl!
+      const i = new Date(src.inicio), f = new Date(src.fim)
+      const conta = it.bl ? true : it.ag!.status !== 'cancelado' && it.ag!.status !== 'faltou'
       if (conta && differenceInMinutes(i, cursor) >= 15) out.push({ tipo: 'livre', de: cursor, ate: i })
-      out.push({ tipo: 'ag', a })
+      out.push(it.bl ? { tipo: 'bloq', b: it.bl } : { tipo: 'ag', a: it.ag! })
       if (conta && f > cursor) cursor = f
     }
     if (differenceInMinutes(fim, cursor) >= 15) out.push({ tipo: 'livre', de: cursor, ate: fim })
     return out
-  }, [meus, dia, profile, agora])
+  }, [meus, bloqs, dia, profile, agora])
 
   return (
     <div className="space-y-3">
       <div className="flex gap-2 text-xs">
-        <span className="chip !py-1">{ativos.length} horários</span>
-        <span className="chip !py-1 text-gold-300">{brl(total)} no dia</span>
+        <span className="chip !py-1 whitespace-nowrap">{ativos.length} horários</span>
+        <span className="chip !py-1 whitespace-nowrap text-gold-300">{brl(total)} no dia</span>
+        <button onClick={() => { const d = new Date(dia); d.setHours(12, 0, 0, 0); onBloquear(d, new Date(d.getTime() + 3600e3)) }} className="chip !py-1 ml-auto whitespace-nowrap inline-flex items-center gap-1 text-ink-300 hover:text-neutral-100"><Ban className="h-3.5 w-3.5" /> Bloquear</button>
       </div>
       {blocos.length === 0 && <p className="text-sm text-ink-400 text-center py-10">Fora do seu horário de trabalho.</p>}
       <div className="space-y-2">
-        {blocos.map((b) => b.tipo === 'livre' ? (
+        {blocos.map((b) => b.tipo === 'bloq' ? (
           <button
-            key={'l' + b.de.toISOString()}
-            onClick={() => acoes.novo({ inicio: b.de })}
-            className="w-full flex items-center gap-3 rounded-2xl border border-dashed border-ink-600 px-4 py-3 text-left text-ink-400 hover:border-gold-500/60 hover:text-gold-300 transition"
+            key={'b' + b.b.id}
+            onClick={() => onDesbloquear(b.b.id, b.b.motivo)}
+            className="w-full flex items-center gap-3 rounded-2xl border border-ink-700 px-4 py-3 text-left text-ink-300 bg-[repeating-linear-gradient(135deg,#1a1a1a_0_10px,#141414_10px_20px)]"
           >
-            <span className="w-12 text-sm tabular-nums">{hora(b.de)}</span>
-            <span className="flex-1 text-sm">Livre · {duracao(differenceInMinutes(b.ate, b.de))}</span>
-            <Plus className="h-4 w-4" />
+            <span className="w-12 flex flex-col items-center"><span className="text-sm tabular-nums font-semibold">{hora(b.b.inicio)}</span><span className="text-[11px] text-ink-500 tabular-nums">{hora(b.b.fim)}</span></span>
+            <Ban className="h-4 w-4 text-ink-400" />
+            <span className="flex-1 text-sm"><b className="text-neutral-200">{b.b.motivo}</b> · horário bloqueado</span>
+            <Trash2 className="h-4 w-4 text-ink-500" />
           </button>
+        ) : b.tipo === 'livre' ? (
+          <div key={'l' + b.de.toISOString()} className="flex items-stretch gap-2">
+            <button
+              onClick={() => acoes.novo({ inicio: b.de })}
+              className="flex-1 flex items-center gap-3 rounded-2xl border border-dashed border-ink-600 px-4 py-3 text-left text-ink-400 hover:border-gold-500/60 hover:text-gold-300 transition"
+            >
+              <span className="w-12 text-sm tabular-nums">{hora(b.de)}</span>
+              <span className="flex-1 text-sm">Livre · {duracao(differenceInMinutes(b.ate, b.de))}</span>
+              <Plus className="h-4 w-4" />
+            </button>
+            <button onClick={() => onBloquear(b.de, b.ate)} aria-label="Bloquear este horário" className="w-12 rounded-2xl border border-dashed border-ink-600 grid place-items-center text-ink-500 hover:text-neutral-200 hover:border-ink-400">
+              <Ban className="h-4 w-4" />
+            </button>
+          </div>
         ) : (
           <CartaoAg key={b.a.id} a={b.a} agora={agora} />
         ))}
@@ -216,8 +251,8 @@ function CartaoAg({ a, agora }: { a: Agendamento; agora: Date }) {
 }
 
 /* ================= GRADE (estilo Beleza Soft) ================= */
-function Grade({ dia, meus, equipeAg, agora, onOutro }: {
-  dia: Date; meus: Agendamento[]; equipeAg: AgendaItem[]; agora: Date; onOutro: () => void
+function Grade({ dia, meus, equipeAg, agora, onOutro, onDesbloquear }: {
+  dia: Date; meus: Agendamento[]; equipeAg: AgendaItem[]; agora: Date; onOutro: () => void; onDesbloquear: (id: string, motivo: string) => void
 }) {
   const { profile } = useAuth()
   const { equipe } = useData()
@@ -293,8 +328,19 @@ function Grade({ dia, meus, equipeAg, agora, onOutro }: {
                   <div className="absolute inset-x-0 bottom-0 bg-black/40" style={{ height: Math.max(0, (fim0 - bf) * PX_MIN) }} />
 
                   {itens.map((it) => {
-                    const meu = meusMap.get(it.id)
                     const top = pos(it.inicio), h = Math.max(pos(it.fim) - top, 22)
+                    if (it.status === 'bloqueio') return (
+                      <div
+                        key={it.id}
+                        onClick={(e) => { e.stopPropagation(); if (sou) onDesbloquear(it.id, it.cliente_nome) }}
+                        className={cn('absolute left-1 right-1 rounded-lg px-2 py-1 overflow-hidden border border-ink-600 text-ink-300', sou ? 'cursor-pointer' : 'cursor-default')}
+                        style={{ top, height: h, background: 'repeating-linear-gradient(135deg,#1c1c1c 0 8px,#141414 8px 16px)' }}
+                      >
+                        <p className="text-[11px] tabular-nums flex items-center gap-1"><Ban className="h-3 w-3" /> {hora(it.inicio)}–{hora(it.fim)}</p>
+                        <p className="text-xs font-semibold truncate">{it.cliente_nome}</p>
+                      </div>
+                    )
+                    const meu = meusMap.get(it.id)
                     const st = STATUS[it.status]
                     return (
                       <div
@@ -424,5 +470,55 @@ function Calendario({ dia, onDia }: { dia: Date; onDia: (d: Date) => void }) {
         )
       })()}
     </div>
+  )
+}
+
+/* ================= BLOQUEAR HORÁRIO ================= */
+const MOTIVOS = ['Almoço', 'Folga', 'Compromisso', 'Curso']
+function FormBloqueio({ valor, onClose, onSalvo }: { valor: { de: Date; ate: Date } | null; onClose: () => void; onSalvo: () => void }) {
+  const toast = useToast()
+  const [de, setDe] = useState('12:00')
+  const [ate, setAte] = useState('13:00')
+  const [motivo, setMotivo] = useState('Almoço')
+  const [salvando, setSalvando] = useState(false)
+  useEffect(() => {
+    if (!valor) return
+    setDe(format(valor.de, 'HH:mm'))
+    const max = new Date(valor.de.getTime() + 60 * 60e3)
+    setAte(format(valor.ate < max ? valor.ate : max, 'HH:mm'))
+    setMotivo('Almoço')
+  }, [valor])
+  if (!valor) return <Sheet open={false} onClose={onClose}>{null}</Sheet>
+  const dia = startOfDay(valor.de)
+  const em = (hhmm: string) => { const [h, m] = hhmm.split(':').map(Number); const d = new Date(dia); d.setHours(h, m, 0, 0); return d }
+  const ok = de && ate && em(ate) > em(de) && motivo.trim()
+  async function salvar() {
+    if (!ok) return
+    setSalvando(true)
+    const { error } = await supabase.from('bloqueios').insert({ inicio: em(de).toISOString(), fim: em(ate).toISOString(), motivo: motivo.trim().slice(0, 60) })
+    setSalvando(false)
+    if (error) return toast(erroAmigavel(error), 'erro')
+    toast('Horário bloqueado'); onSalvo()
+  }
+  return (
+    <Sheet open onClose={onClose} title="Bloquear horário" footer={
+      <Button className="w-full" size="lg" onClick={salvar} loading={salvando} disabled={!ok}><Ban className="h-5 w-5" /> Bloquear</Button>
+    }>
+      <div className="space-y-4">
+        <p className="text-sm text-ink-300 first-letter:uppercase">{fmt(dia, "EEEE, dd 'de' MMMM")}. Nesse intervalo ninguém agenda com você, e ele some dos horários vagos.</p>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Das"><input type="time" step={300} className="input" value={de} onChange={(e) => setDe(e.target.value)} /></Field>
+          <Field label="Até"><input type="time" step={300} className="input" value={ate} onChange={(e) => setAte(e.target.value)} /></Field>
+        </div>
+        {de && ate && em(ate) <= em(de) && <p className="text-xs text-rose-300">O fim precisa ser depois do começo.</p>}
+        <div>
+          <span className="label">Motivo</span>
+          <div className="flex flex-wrap gap-2 mb-2">
+            {MOTIVOS.map((m) => <button key={m} className={cn('chip', motivo === m && 'chip-on')} onClick={() => setMotivo(m)}>{m}</button>)}
+          </div>
+          <input className="input" maxLength={60} placeholder="Ou escreva o motivo" value={MOTIVOS.includes(motivo) ? '' : motivo} onChange={(e) => setMotivo(e.target.value || 'Almoço')} />
+        </div>
+      </div>
+    </Sheet>
   )
 }

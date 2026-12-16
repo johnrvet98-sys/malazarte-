@@ -26,6 +26,7 @@ export default function Inicio() {
   const [historico, setHistorico] = useState<Agendamento[]>([])
   const [pendentes, setPendentes] = useState(0)
   const [esquecidos, setEsquecidos] = useState<Agendamento[]>([])
+  const [bloqHoje, setBloqHoje] = useState<{ inicio: string; fim: string }[]>([])
   const [verEsq, setVerEsq] = useState(false)
   const [agora, setAgora] = useState(new Date())
 
@@ -43,8 +44,10 @@ export default function Inicio() {
         .gte('concluido_em', subDays(new Date(), 150).toISOString()).order('concluido_em', { ascending: false }),
       supabase.from('agendamentos').select('*').eq('barbeiro_id', profile.id).in('status', ABERTOS)
         .lt('inicio', d0.toISOString()).gte('inicio', subDays(d0, 60).toISOString()).order('inicio', { ascending: false }),
+      supabase.from('bloqueios').select('inicio,fim').eq('barbeiro_id', profile.id).lt('inicio', d1.toISOString()).gt('fim', d0.toISOString()),
       isAdmin ? supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('status', 'pendente') : Promise.resolve({ count: 0 }),
-    ]).then(([a, v, h, e, p]) => {
+    ]).then(([a, v, h, e, bq, p]) => {
+      setBloqHoje((bq.data || []) as { inicio: string; fim: string }[])
       setEsquecidos((e.data || []) as Agendamento[])
       setHoje((a.data || []) as Agendamento[])
       const vendas = (v.data || []) as VendaProduto[]
@@ -78,7 +81,8 @@ export default function Inicio() {
     const fimDia = new Date(); fimDia.setHours(hf, mf, 0, 0)
     let cursor = new Date(Math.max(agora.getTime(), (() => { const d = new Date(); const [h, m] = profile.hora_inicio.split(':').map(Number); d.setHours(h, m, 0, 0); return d.getTime() })()))
     const out: { de: Date; ate: Date }[] = []
-    for (const a of ativos.filter((x) => x.status !== 'faltou')) {
+    const ocup = [...ativos.filter((x) => x.status !== 'faltou'), ...bloqHoje].sort((x, y) => x.inicio.localeCompare(y.inicio))
+    for (const a of ocup) {
       const i = new Date(a.inicio), f = new Date(a.fim)
       if (f <= cursor) continue
       if (differenceInMinutes(i, cursor) >= 30) out.push({ de: cursor, ate: i })
@@ -86,7 +90,7 @@ export default function Inicio() {
     }
     if (differenceInMinutes(fimDia, cursor) >= 30) out.push({ de: cursor, ate: fimDia })
     return out.slice(0, 3)
-  }, [hoje, profile, agora]) // eslint-disable-line
+  }, [hoje, bloqHoje, profile, agora]) // eslint-disable-line
 
   // clientes sumidos: última visita entre 30 e 150 dias
   const sumidos = useMemo(() => {

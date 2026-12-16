@@ -96,7 +96,15 @@ export interface AgendaItem {
   servico_nome: string
   inicio: string
   fim: string
-  status: StatusAg
+  status: StatusAg | 'bloqueio'
+}
+
+export interface Bloqueio {
+  id: string
+  barbeiro_id: string
+  inicio: string
+  fim: string
+  motivo: string
 }
 
 export interface Pacote {
