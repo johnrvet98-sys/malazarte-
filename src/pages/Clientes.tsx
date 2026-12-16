@@ -1,23 +1,55 @@
 import { useEffect, useMemo, useState } from 'react'
 import { differenceInDays } from 'date-fns'
-import { Search, UserPlus, Users, MessageCircle, CalendarPlus, ShoppingBag, Pencil, Trash2 } from 'lucide-react'
+import { Search, UserPlus, Users, MessageCircle, Clock, CalendarPlus, ShoppingBag, Pencil, Trash2 } from 'lucide-react'
 import { supabase, erroAmigavel } from '../lib/supabase'
 import { useData } from '../hooks/useData'
 import { useAcoes } from '../components/Acoes'
 import type { Agendamento, Cliente, VendaProduto } from '../lib/types'
 import { brl, cn, fmt, mascaraTelefone, STATUS, totalAgendamento, waLink } from '../lib/utils'
-import { Avatar, Button, Carregando, Field, PageHeader, Sheet, Vazio, useToast } from '../components/ui'
+import { Avatar, Button, Carregando, Field, PageHeader, Segmented, Sheet, Vazio, useToast } from '../components/ui'
+import { useAuth } from '../hooks/useAuth'
+
+const DIAS_SUMIDO = 30
+function quando(data: string | null | undefined) { const h = haQuanto(data); return h === 'Hoje' || h === 'Ontem' ? h.toLowerCase() : `há ${h}` }
+export function haQuanto(data: string | null | undefined) {
+  if (!data) return '—'
+  const d = differenceInDays(new Date(), new Date(data))
+  if (d <= 0) return 'Hoje'
+  if (d === 1) return 'Ontem'
+  if (d < 30) return `${d} dias`
+  if (d < 365) { const m = Math.floor(d / 30); return m === 1 ? '1 mês' : `${m} meses` }
+  const a = Math.floor(d / 365); return a === 1 ? '1 ano' : `${a} anos`
+}
 
 export default function Clientes() {
-  const { clientes } = useData()
+  const { clientes, versao } = useData()
+  const { profile } = useAuth()
   const [busca, setBusca] = useState('')
+  const [filtro, setFiltro] = useState<'todos' | 'sumidos'>('todos')
+  const [ultimas, setUltimas] = useState<Map<string, string>>(new Map())
+
+  // última visita concluída de cada cliente
+  useEffect(() => {
+    if (!profile) return
+    supabase.from('agendamentos').select('cliente_id, concluido_em').eq('barbeiro_id', profile.id).eq('status', 'concluido')
+      .not('cliente_id', 'is', null).order('concluido_em', { ascending: false }).limit(5000)
+      .then(({ data }) => {
+        const m = new Map<string, string>()
+        for (const a of (data || []) as { cliente_id: string; concluido_em: string | null }[]) if (a.concluido_em && !m.has(a.cliente_id)) m.set(a.cliente_id, a.concluido_em)
+        setUltimas(m)
+      })
+  }, [profile, versao])
+
+  const sumidos = useMemo(() => clientes
+    .filter((c) => { const u = ultimas.get(c.id); return u && differenceInDays(new Date(), new Date(u)) >= DIAS_SUMIDO })
+    .sort((a, b) => ultimas.get(a.id)!.localeCompare(ultimas.get(b.id)!)), [clientes, ultimas])
   const [form, setForm] = useState<Partial<Cliente> | null>(null)
   const [ver, setVer] = useState<Cliente | null>(null)
 
   const lista = useMemo(() => {
     const b = busca.toLowerCase()
-    return clientes.filter((c) => !b || c.nome.toLowerCase().includes(b) || (c.telefone || '').includes(b))
-  }, [clientes, busca])
+    return (filtro === 'sumidos' ? sumidos : clientes).filter((c) => !b || c.nome.toLowerCase().includes(b) || (c.telefone || '').includes(b))
+  }, [clientes, sumidos, filtro, busca])
 
   // agrupa por letra
   const grupos = useMemo(() => {
@@ -36,8 +68,39 @@ export default function Clientes() {
         <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-400" />
         <input className="input pl-10" placeholder="Buscar por nome ou telefone" value={busca} onChange={(e) => setBusca(e.target.value)} />
       </div>
+      <div className="mb-4">
+        <Segmented value={filtro} onChange={setFiltro} options={[
+          { value: 'todos', label: 'Todos' },
+          { value: 'sumidos', label: <>Sumidos {sumidos.length > 0 && <span className="grid place-items-center h-5 min-w-5 px-1 rounded-full bg-gold-500/20 text-gold-300 text-[11px] font-bold">{sumidos.length}</span>}</> },
+        ]} />
+        {filtro === 'sumidos' && <p className="text-xs text-ink-400 mt-2">Clientes que não vêm há {DIAS_SUMIDO} dias ou mais. Chame no WhatsApp para voltar.</p>}
+      </div>
 
-      {clientes.length === 0 ? (
+      {filtro === 'sumidos' ? (
+        lista.length === 0 ? (
+          <Vazio icon={<Users />} titulo="Ninguém sumido" texto={`Todos os seus clientes vieram nos últimos ${DIAS_SUMIDO} dias.`} />
+        ) : (
+          <div className="card divide-y divide-ink-700">
+            {lista.map((c) => {
+              const wa = waLink(c.telefone, `Olá ${c.nome.split(' ')[0]}! Tudo bem? Faz um tempinho que você não passa aqui na Malazarte 💈 Bora dar aquele trato no visual? Me fala um dia e horário que eu já reservo pra você!`)
+              return (
+                <div key={c.id} className="flex items-center gap-3 px-4 py-3">
+                  <button onClick={() => setVer(c)} className="flex-1 min-w-0 flex items-center gap-3 text-left">
+                    <Avatar nome={c.nome} cor="#2a2a2a" />
+                    <div className="min-w-0">
+                      <p className="font-medium truncate">{c.nome}</p>
+                      <p className="text-xs text-amber-400/90 flex items-center gap-1"><Clock className="h-3 w-3" /> Última vez {quando(ultimas.get(c.id))}</p>
+                    </div>
+                  </button>
+                  {wa
+                    ? <a href={wa} target="_blank" rel="noreferrer" className="h-9 px-3 rounded-xl text-sm font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 inline-flex items-center gap-1.5"><MessageCircle className="h-4 w-4" /> Chamar</a>
+                    : <span className="text-xs text-ink-500">sem telefone</span>}
+                </div>
+              )
+            })}
+          </div>
+        )
+      ) : clientes.length === 0 ? (
         <Vazio icon={<Users />} titulo="Nenhum cliente ainda" texto="Cadastre aqui ou direto na hora de agendar." acao={<Button onClick={() => setForm({})}>Cadastrar cliente</Button>} />
       ) : (
         <div className="space-y-4">
@@ -50,7 +113,7 @@ export default function Clientes() {
                     <Avatar nome={c.nome} cor="#2a2a2a" />
                     <div className="flex-1 min-w-0">
                       <p className="font-medium truncate">{c.nome}</p>
-                      <p className="text-xs text-ink-400">{c.telefone || 'sem telefone'}</p>
+                      <p className="text-xs text-ink-400">{c.telefone || 'sem telefone'}{ultimas.has(c.id) && <> · última vez {quando(ultimas.get(c.id))}</>}</p>
                     </div>
                   </button>
                 ))}
@@ -132,7 +195,7 @@ function FichaCliente({ cliente, onClose, onEditar }: { cliente: Cliente | null;
         <div className="grid grid-cols-3 gap-2">
           <Mini label="Visitas" valor={String(feitos.length)} />
           <Mini label="Total gasto" valor={brl(gasto)} />
-          <Mini label="Última vez" valor={ultima ? `${differenceInDays(new Date(), new Date(ultima))}d` : '—'} />
+          <Mini label="Última vez" valor={haQuanto(ultima)} />
         </div>
         {cliente.observacoes && <p className="text-sm text-ink-300 italic">“{cliente.observacoes}”</p>}
 
