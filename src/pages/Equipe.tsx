@@ -45,7 +45,7 @@ export default function Equipe() {
                   <p className="font-semibold">{p.nome}</p>
                   <p className="text-xs text-ink-400">{p.telefone || 'sem telefone'} · pediu em {fmt(p.created_at, 'dd/MM HH:mm')}</p>
                 </div>
-                <div className="flex gap-2">
+                <div className="flex gap-2 w-full sm:w-auto [&>*]:flex-1 [&>*]:whitespace-nowrap sm:[&>*]:flex-none">
                   <Button variant="danger" size="sm" onClick={() => mudar(p, { status: 'recusado' }, 'Cadastro recusado')}><X className="h-4 w-4" /> Recusar</Button>
                   <Button size="sm" onClick={() => mudar(p, { status: 'aprovado' }, `${p.nome} aprovado!`)}><Check className="h-4 w-4" /> Aprovar</Button>
                 </div>
@@ -69,7 +69,7 @@ export default function Equipe() {
                 <p className="text-xs text-ink-400">{p.role === 'admin' ? 'Administrador' : 'Barbeiro'} · {p.hora_inicio.slice(0, 5)}–{p.hora_fim.slice(0, 5)}</p>
               </div>
               {p.id !== profile?.id && (
-                <div className="flex gap-2">
+                <div className="flex gap-2 w-full sm:w-auto pl-[52px] sm:pl-0 [&>*]:flex-1 [&>*]:whitespace-nowrap sm:[&>*]:flex-none">
                   <Button size="sm" variant="soft" onClick={() => mudar(p, { role: p.role === 'admin' ? 'barbeiro' : 'admin' }, 'Cargo atualizado')}>
                     <ShieldCheck className="h-4 w-4" /> {p.role === 'admin' ? 'Tirar admin' : 'Tornar admin'}
                   </Button>

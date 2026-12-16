@@ -46,7 +46,7 @@ export default function Estoque() {
       <div className="grid grid-cols-3 gap-3 mb-4">
         <div className="card p-3.5"><p className="text-[11px] uppercase tracking-wider text-ink-400">Produtos</p><p className="font-display text-xl font-bold">{produtos.length}</p></div>
         <div className="card p-3.5"><p className="text-[11px] uppercase tracking-wider text-ink-400">Unidades</p><p className="font-display text-xl font-bold">{unidades}</p></div>
-        <div className="card p-3.5"><p className="text-[11px] uppercase tracking-wider text-ink-400">Em estoque</p><p className="font-display text-base sm:text-xl font-bold gold-text truncate">{brl(valorEstoque)}</p></div>
+        <div className="card p-3.5"><p className="text-[11px] uppercase tracking-wider text-ink-400">Em estoque</p><p className="font-display text-base sm:text-xl font-bold gold-text truncate" title={brl(valorEstoque)}>{valorEstoque >= 1000 ? `R$ ${(valorEstoque / 1000).toLocaleString('pt-BR', { maximumFractionDigits: 1 })} mil` : brl(valorEstoque)}</p></div>
       </div>
 
       <div className="flex flex-wrap gap-3 mb-4">
