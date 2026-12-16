@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { addMinutes, endOfDay, format, isToday, startOfDay } from 'date-fns'
+import { addMinutes, endOfDay, format, isSameDay, isToday, startOfDay } from 'date-fns'
 import { Search, UserPlus, Clock, Check } from 'lucide-react'
 import { supabase, erroAmigavel } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
@@ -29,7 +29,7 @@ export default function AgendamentoForm({ opts, onClose }: { opts: NovoOpts | nu
   const [dia, setDia] = useState(format(new Date(), 'yyyy-MM-dd'))
   const [horaSel, setHoraSel] = useState('')
   const [obs, setObs] = useState('')
-  const [ocupados, setOcupados] = useState<{ ini: number; fim: number }[]>([])
+  const [ocupados, setOcupados] = useState<{ ini: number; fim: number; rotulo: string }[]>([])
   const [salvando, setSalvando] = useState(false)
 
   // reset ao abrir
@@ -51,16 +51,19 @@ export default function AgendamentoForm({ opts, onClose }: { opts: NovoOpts | nu
   useEffect(() => {
     if (!opts || !profile) return
     const d = new Date(dia + 'T12:00:00')
-    supabase.from('agendamentos').select('id,inicio,fim,status')
-      .eq('barbeiro_id', profile.id)
-      .gte('inicio', startOfDay(d).toISOString()).lte('inicio', endOfDay(d).toISOString())
-      .in('status', ['agendado', 'confirmado', 'aguardando', 'atendendo', 'concluido'])
-      .then(({ data }) => {
-        setOcupados((data || []).filter((a) => a.id !== ed?.id).map((a) => {
-          const i = new Date(a.inicio), f = new Date(a.fim)
-          return { ini: i.getHours() * 60 + i.getMinutes(), fim: f.getHours() * 60 + f.getMinutes() }
-        }))
-      })
+    const d0 = startOfDay(d).toISOString(), d1 = endOfDay(d).toISOString()
+    const minDe = (x: string) => { const t = new Date(x); return isSameDay(t, d) ? t.getHours() * 60 + t.getMinutes() : t < d ? 0 : 24 * 60 }
+    Promise.all([
+      supabase.from('agendamentos').select('id,inicio,fim,status,cliente_nome')
+        .eq('barbeiro_id', profile.id).gte('inicio', d0).lte('inicio', d1)
+        .in('status', ['agendado', 'confirmado', 'aguardando', 'atendendo', 'concluido']),
+      supabase.from('bloqueios').select('inicio,fim,motivo').eq('barbeiro_id', profile.id).lt('inicio', d1).gt('fim', d0),
+    ]).then(([a, b]) => {
+      setOcupados([
+        ...(a.data || []).filter((x) => x.id !== ed?.id).map((x) => ({ ini: minDe(x.inicio), fim: minDe(x.fim), rotulo: `o horário de ${x.cliente_nome}` })),
+        ...(b.data || []).map((x) => ({ ini: minDe(x.inicio), fim: minDe(x.fim), rotulo: `seu bloqueio (${x.motivo})` })),
+      ])
+    })
   }, [dia, opts, profile, ed])
 
   const duracao = sel.reduce((s, x) => s + x.duracao_min, 0) || 30
@@ -80,6 +83,12 @@ export default function AgendamentoForm({ opts, onClose }: { opts: NovoOpts | nu
     }
     return out
   }, [profile, dia, duracao, ocupados])
+
+  const choque = useMemo(() => {
+    if (!horaSel) return null
+    const [h, m] = horaSel.split(':').map(Number); const t = h * 60 + m
+    return ocupados.find((o) => t < o.fim && t + duracao > o.ini) || null
+  }, [horaSel, ocupados, duracao])
 
   const filtrados = busca
     ? clientes.filter((c) => c.nome.toLowerCase().includes(busca.toLowerCase()) || (c.telefone || '').includes(busca))
@@ -249,6 +258,11 @@ export default function AgendamentoForm({ opts, onClose }: { opts: NovoOpts | nu
                 <input type="time" step={300} className="bg-transparent text-gold-300 outline-none" value={horaSel} onChange={(e) => setHoraSel(e.target.value)} />
               </label>
             </div>
+            {choque && (
+              <p className="text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 rounded-lg px-3 py-2 mb-2">
+                Atenção: {horaSel} bate com {choque.rotulo}. Dá para agendar assim mesmo, se for encaixe.
+              </p>
+            )}
             {livres.length === 0 ? (
               <p className="text-sm text-ink-300">Sem horários livres nesse dia. Use o encaixe manual.</p>
             ) : (
