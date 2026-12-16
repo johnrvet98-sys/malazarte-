@@ -34,7 +34,7 @@ export default function Financeiro() {
         .gte('concluido_em', ini.toISOString()).lte('concluido_em', fim.toISOString()).order('concluido_em'),
       supabase.from('vendas_produtos').select('*').eq('barbeiro_id', profile.id)
         .gte('created_at', ini.toISOString()).lte('created_at', fim.toISOString()).order('created_at'),
-      supabase.from('pacotes').select('*').eq('barbeiro_id', profile.id).gte('created_at', subDays(ini, 120).toISOString()),
+      supabase.from('pacotes').select('*').eq('barbeiro_id', profile.id).gte('created_at', subDays(ini, 400).toISOString()),
     ]).then(([a, v, p]) => { setAgs((a.data || []) as Agendamento[]); setVendas((v.data || []) as VendaProduto[]); setPacotes((p.data || []) as Pacote[]) })
   }, [profile, versao, ini.getTime(), fim.getTime()]) // eslint-disable-line
 
@@ -42,10 +42,10 @@ export default function Financeiro() {
     const lista = ags || []
     const lanc: Lanc[] = [
       ...lista.map((a) => ({ data: new Date(a.concluido_em!), cliente: a.cliente_nome, descricao: a.servico_nome, tipo: 'Serviço' as const, forma: a.forma_pagamento || '—', valor: totalAgendamento(a) })),
-      // combos antigos pagos inteiros na venda
-      ...pacotes.filter((p) => p.forma_pagamento && new Date(p.created_at) >= ini && new Date(p.created_at) <= fim)
-        .map((p) => ({ data: new Date(p.created_at), cliente: p.cliente_nome, descricao: `Combo ${p.total} cortes: ${p.combo_nome}`, tipo: 'Combo' as const, forma: p.forma_pagamento || '—', valor: Number(p.valor) })),
-      // cortes de combo pagos na hora
+      // combos pagos (valor inteiro, na data do pagamento)
+      ...pacotes.filter((p) => p.pago_em && new Date(p.pago_em) >= ini && new Date(p.pago_em) <= fim)
+        .map((p) => ({ data: new Date(p.pago_em!), cliente: p.cliente_nome, descricao: `Combo ${p.total} cortes: ${p.combo_nome}`, tipo: 'Combo' as const, forma: p.pago_forma || '—', valor: Number(p.valor) })),
+      // (antigo) cortes de combo pagos um a um
       ...pacotes.flatMap((p) => p.usos.map((u, i) => ({ p, u, i })))
         .filter(({ u }) => u.pago && new Date(u.em) >= ini && new Date(u.em) <= fim)
         .map(({ p, u, i }) => ({ data: new Date(u.em), cliente: p.cliente_nome, descricao: `Combo ${p.combo_nome} · corte ${i + 1}/${p.total}`, tipo: 'Combo' as const, forma: u.forma || '—', valor: Number(u.valor || 0) })),

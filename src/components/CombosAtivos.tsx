@@ -28,26 +28,32 @@ export default function CombosAtivos() {
       .order('created_at').then(({ data }) => setLista((data || []) as Pacote[]))
   }, [profile, versao])
 
-  // 1º "Confirmar corte?" → 2º "Efetuou o pagamento?"
-  function confirmarCorte() {
+  async function confirmarCorte() {
     if (!usar) return
-    setPagar(usar); setForma('Pix'); setUsar(null)
-  }
-
-  async function registrar(pago: boolean) {
-    if (!pagar) return
     setOcupado(true)
-    const { data, error } = await supabase.rpc('usar_combo', { p_pacote: pagar.id, p_pago: pago, p_forma: pago ? forma : null })
+    const { data, error } = await supabase.rpc('usar_combo', { p_pacote: usar.id })
     setOcupado(false)
-    if (error) { toast(erroAmigavel(error), 'erro'); setPagar(null); return }
+    if (error) { toast(erroAmigavel(error), 'erro'); setUsar(null); return }
     const pc = data as Pacote
-    setPagar(null); setBrilho(pc.id); setTimeout(() => setBrilho(null), 1200)
+    setUsar(null); setBrilho(pc.id); setTimeout(() => setBrilho(null), 1200)
     setLista((l) => l.map((x) => (x.id === pc.id ? pc : x)))
-    toast(pago
-      ? `Corte ${pc.usos.length}/${pc.total} confirmado · ${brl(Number(pc.valor) / pc.total)} no financeiro`
-      : `Corte ${pc.usos.length}/${pc.total} do combo de ${pc.cliente_nome} confirmado`)
+    toast(`Corte ${pc.usos.length}/${pc.total} do combo de ${pc.cliente_nome} confirmado`)
     atualizar()
     if (pc.status === 'completo') setTimeout(() => setRenovar(pc), 700)
+  }
+
+  // carimbo PAGO: o combo é pago inteiro, de uma vez
+  async function marcarPago(pago: boolean) {
+    if (!pagar) return
+    setOcupado(true)
+    const { data, error } = await supabase.rpc('pagar_combo', { p_pacote: pagar.id, p_pago: pago, p_forma: pago ? forma : null })
+    setOcupado(false)
+    const alvo = pagar; setPagar(null)
+    if (error) return toast(erroAmigavel(error), 'erro')
+    const pc = data as Pacote
+    setLista((l) => l.map((x) => (x.id === pc.id ? pc : x)))
+    toast(pago ? `Combo de ${alvo.cliente_nome} pago · ${brl(alvo.valor)} no financeiro` : `Pagamento do combo de ${alvo.cliente_nome} desfeito`)
+    atualizar()
   }
 
   async function encerrar(pc: Pacote) {
@@ -86,17 +92,27 @@ export default function CombosAtivos() {
                     {completo ? 'Completo · toque para renovar' : `${usados} de ${pc.total} cortes · toque quando vier`}
                   </p>
                 </div>
-                <div className="flex gap-1.5 shrink-0">
+                <div className="flex items-center gap-1 shrink-0">
+                  <span
+                    role="button" tabIndex={0} aria-label={pc.pago_em ? 'Combo pago' : 'Marcar combo como pago'}
+                    onClick={(e) => { e.stopPropagation(); setForma(pc.pago_forma || 'Pix'); setPagar(pc) }}
+                    className={cn('relative h-10 w-5 rounded-md mr-0.5 grid place-items-center overflow-hidden transition active:scale-95',
+                      pc.pago_em ? 'bg-emerald-500 shadow-[0_0_12px_rgba(16,185,129,.45)] -rotate-3' : 'border-2 border-dashed border-ink-500')}
+                  >
+                    {pc.pago_em && (
+                      <span className="text-[10px] font-black tracking-[.12em] text-white -rotate-90 whitespace-nowrap select-none">PAGO</span>
+                    )}
+                  </span>
                   {Array.from({ length: pc.total }, (_, i) => {
                     const cheia = i < usados
                     const nova = brilho === pc.id && i === usados - 1
                     return (
                       <span key={i} className={cn(
-                        'h-9 w-9 rounded-full grid place-items-center border-2 transition-all duration-500',
+                        'h-8 w-8 rounded-full grid place-items-center border-2 transition-all duration-500',
                         cheia ? 'border-gold-500 bg-ink-950 shadow-[0_0_14px_rgba(212,175,55,.45)]' : 'border-ink-500 bg-transparent',
                         nova && 'scale-125',
                       )}>
-                        {cheia && <img src="/logo.png" alt="" className="h-7 w-7 rounded-full" />}
+                        {cheia && <img src="/logo.png" alt="" className="h-6 w-6 rounded-full" />}
                       </span>
                     )
                   })}
@@ -114,26 +130,36 @@ export default function CombosAtivos() {
         texto={usar && <>{usar.cliente_nome} · corte {usar.usos.length + 1} de {usar.total}</>}
         onSim={confirmarCorte} onNao={() => setUsar(null)}
       />
-      {/* Pagamento do corte */}
+      {/* Pagamento do combo (inteiro) */}
       {pagar && (
         <div className="fixed inset-0 z-[55] flex items-center justify-center p-6">
           <div className="absolute inset-0 bg-black/70 backdrop-blur-sm animate-fade" onClick={() => !ocupado && setPagar(null)} />
           <div className="relative w-full max-w-sm rounded-3xl border border-gold-500/40 bg-ink-850 p-6 text-center shadow-gold animate-up">
-            <Wallet className="mx-auto h-11 w-11 text-gold-400 mb-2" />
-            <p className="font-display text-xl font-bold">O cliente efetuou o pagamento?</p>
-            <p className="text-sm text-ink-300 mt-1.5">
-              {pagar.cliente_nome} · corte {pagar.usos.length + 1} de {pagar.total}<br />
-              <span className="text-gold-300 font-semibold text-base">{brl(Number(pagar.valor) / pagar.total)}</span>
-              <span className="text-ink-400"> ({brl(pagar.valor)} ÷ {pagar.total})</span>
-            </p>
-            <div className="flex flex-wrap justify-center gap-2 mt-4">
-              {FORMAS.map((f) => <button key={f} className={cn('chip !py-1 text-sm', forma === f && 'chip-on')} onClick={() => setForma(f)}>{f}</button>)}
-            </div>
-            <div className="grid grid-cols-2 gap-3 mt-5">
-              <Button variant="soft" size="lg" onClick={() => registrar(false)} disabled={ocupado}>Não</Button>
-              <Button size="lg" onClick={() => registrar(true)} loading={ocupado}>Sim</Button>
-            </div>
-            <p className="text-xs text-ink-400 mt-3">Não: só marca a coroa, sem somar no financeiro.</p>
+            <Wallet className={cn('mx-auto h-11 w-11 mb-2', pagar.pago_em ? 'text-emerald-400' : 'text-gold-400')} />
+            {pagar.pago_em ? (
+              <>
+                <p className="font-display text-xl font-bold">Combo já está pago</p>
+                <p className="text-sm text-ink-300 mt-1.5">{pagar.cliente_nome} · {brl(pagar.valor)}{pagar.pago_forma ? ` no ${pagar.pago_forma}` : ''}</p>
+                <p className="text-sm text-ink-300 mt-3">Desfazer o pagamento? O valor sai do financeiro.</p>
+                <div className="grid grid-cols-2 gap-3 mt-5">
+                  <Button variant="soft" size="lg" onClick={() => setPagar(null)} disabled={ocupado}>Não</Button>
+                  <Button variant="danger" size="lg" onClick={() => marcarPago(false)} loading={ocupado}>Desfazer</Button>
+                </div>
+              </>
+            ) : (
+              <>
+                <p className="font-display text-xl font-bold">O combo foi pago?</p>
+                <p className="text-sm text-ink-300 mt-1.5">{pagar.cliente_nome} · {pagar.combo_nome}</p>
+                <p className="font-display text-2xl font-bold gold-text mt-1">{brl(pagar.valor)}</p>
+                <div className="flex flex-wrap justify-center gap-2 mt-4">
+                  {FORMAS.map((f) => <button key={f} className={cn('chip !py-1 text-sm', forma === f && 'chip-on')} onClick={() => setForma(f)}>{f}</button>)}
+                </div>
+                <div className="grid grid-cols-2 gap-3 mt-5">
+                  <Button variant="soft" size="lg" onClick={() => setPagar(null)} disabled={ocupado}>Não</Button>
+                  <Button size="lg" onClick={() => marcarPago(true)} loading={ocupado}>Sim, pago</Button>
+                </div>
+              </>
+            )}
           </div>
         </div>
       )}

@@ -112,5 +112,7 @@ export interface Pacote {
   cortes: { data: string; hora: string | null }[]
   usos: { em: string; agendamento_id: string | null; pago?: boolean; valor?: number; forma?: string | null }[]
   status: 'ativo' | 'completo' | 'encerrado' | 'renovado'
+  pago_em: string | null
+  pago_forma: string | null
   created_at: string
 }

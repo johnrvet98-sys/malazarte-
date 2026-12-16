@@ -67,7 +67,7 @@ export default function ComboVenda({ opts, onClose }: { opts: ComboOpts | null; 
         p_renova: opts?.renova?.id ?? null,
       })
       if (error) throw error
-      toast(`Combo de ${cli.nome} registrado · o pagamento é perguntado a cada corte`)
+      toast(`Combo de ${cli.nome} registrado · toque no carimbo quando ele pagar`)
       atualizar(); onClose()
     } catch (e) {
       toast(erroAmigavel(e), 'erro')
@@ -80,7 +80,7 @@ export default function ComboVenda({ opts, onClose }: { opts: ComboOpts | null; 
       footer={
         <div className="flex items-center gap-3">
           <div className="flex-1">
-            <p className="text-xs text-ink-400">{sv ? `4 cortes · ${brl(preco / 4)} por corte, pago quando vier` : 'Escolha o combo'}</p>
+            <p className="text-xs text-ink-400">{sv ? '4 cortes · marque como pago quando o cliente pagar' : 'Escolha o combo'}</p>
             <p className="font-display text-2xl font-bold gold-text">{valor && !isNaN(preco) ? brl(preco) : '—'}</p>
           </div>
           <Button size="lg" onClick={confirmar} loading={salvando}><Receipt className="h-5 w-5" /> Registrar combo</Button>
