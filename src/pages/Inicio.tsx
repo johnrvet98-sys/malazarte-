@@ -11,6 +11,7 @@ import { useData } from '../hooks/useData'
 import { useAcoes } from '../components/Acoes'
 import { useWhatsApp } from '../hooks/useWhatsApp'
 import CombosAtivos from '../components/CombosAtivos'
+import MetaDoMes from '../components/MetaDoMes'
 import type { Agendamento, Pacote, VendaProduto } from '../lib/types'
 import { ABERTOS, brl, cn, duracaoTexto, emAberto, fmt, hora, minutosEntre, saudacao, STATUS, totalAgendamento } from '../lib/utils'
 import { Button, Carregando, Sheet } from '../components/ui'
@@ -282,6 +283,8 @@ export default function Inicio() {
         <Kpi icon={<TrendingUp />} label="Semana" valor={brl(semana.servicos + semana.produtos + semana.combos)} sub={`${semana.atend} atendimentos`} />
         <Kpi icon={<Scissors />} label="Ticket médio" valor={brl(semana.atend ? (semana.servicos + semana.produtos) / semana.atend : 0)} sub="nesta semana" />
       </div>
+
+      <MetaDoMes />
 
       <Sheet open={verCaixa} onClose={() => setVerCaixa(false)} title="Caixa de hoje">
         <div className="space-y-4">

@@ -170,7 +170,7 @@ function Lista({ dia, meus, bloqs, agora, onBloquear, onDesbloquear }: {
   return (
     <div className="space-y-3">
       <div className="flex gap-2 text-xs">
-        <span className="chip !py-1 whitespace-nowrap">{ativos.length} horários</span>
+        <span className="chip !py-1 whitespace-nowrap">{ativos.filter((a) => a.status !== 'faltou').length} horários</span>
         <span className="chip !py-1 whitespace-nowrap text-gold-300">{brl(total)} no dia</span>
         <button onClick={() => { const d = new Date(dia); d.setHours(12, 0, 0, 0); onBloquear(d, new Date(d.getTime() + 3600e3)) }} className="chip !py-1 ml-auto whitespace-nowrap inline-flex items-center gap-1 text-ink-300 hover:text-neutral-100"><Ban className="h-3.5 w-3.5" /> Bloquear</button>
       </div>
