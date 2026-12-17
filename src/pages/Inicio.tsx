@@ -11,9 +11,9 @@ import { useData } from '../hooks/useData'
 import { useAcoes } from '../components/Acoes'
 import { useWhatsApp } from '../hooks/useWhatsApp'
 import CombosAtivos from '../components/CombosAtivos'
-import type { Agendamento, VendaProduto } from '../lib/types'
+import type { Agendamento, Pacote, VendaProduto } from '../lib/types'
 import { ABERTOS, brl, cn, duracaoTexto, emAberto, fmt, hora, minutosEntre, saudacao, STATUS, totalAgendamento } from '../lib/utils'
-import { Button, Carregando } from '../components/ui'
+import { Button, Carregando, Sheet } from '../components/ui'
 
 export default function Inicio() {
   const { profile, isAdmin } = useAuth()
@@ -22,7 +22,9 @@ export default function Inicio() {
   const wa = useWhatsApp()
   const [hoje, setHoje] = useState<Agendamento[] | null>(null)
   const [vendasHoje, setVendasHoje] = useState<VendaProduto[]>([])
-  const [semana, setSemana] = useState({ servicos: 0, produtos: 0, atend: 0 })
+  const [semana, setSemana] = useState({ servicos: 0, produtos: 0, combos: 0, atend: 0 })
+  const [combosPagos, setCombosPagos] = useState<Pacote[]>([])
+  const [verCaixa, setVerCaixa] = useState(false)
   const [historico, setHistorico] = useState<Agendamento[]>([])
   const [pendentes, setPendentes] = useState(0)
   const [esquecidos, setEsquecidos] = useState<Agendamento[]>([])
@@ -44,9 +46,12 @@ export default function Inicio() {
         .gte('concluido_em', subDays(new Date(), 150).toISOString()).order('concluido_em', { ascending: false }),
       supabase.from('agendamentos').select('*').eq('barbeiro_id', profile.id).in('status', ABERTOS)
         .lt('inicio', d0.toISOString()).gte('inicio', subDays(d0, 60).toISOString()).order('inicio', { ascending: false }),
+      supabase.from('pacotes').select('*').eq('barbeiro_id', profile.id).gte('pago_em', w0.toISOString()),
       supabase.from('bloqueios').select('inicio,fim').eq('barbeiro_id', profile.id).lt('inicio', d1.toISOString()).gt('fim', d0.toISOString()),
       isAdmin ? supabase.from('profiles').select('id', { count: 'exact', head: true }).eq('status', 'pendente') : Promise.resolve({ count: 0 }),
-    ]).then(([a, v, h, e, bq, p]) => {
+    ]).then(([a, v, h, e, pc, bq, p]) => {
+      const pacs = (pc.data || []) as Pacote[]
+      setCombosPagos(pacs)
       setBloqHoje((bq.data || []) as { inicio: string; fim: string }[])
       setEsquecidos((e.data || []) as Agendamento[])
       setHoje((a.data || []) as Agendamento[])
@@ -58,7 +63,8 @@ export default function Inicio() {
       setSemana({
         servicos: daSemana.reduce((s, x) => s + totalAgendamento(x), 0),
         produtos: vendas.reduce((s, x) => s + x.quantidade * Number(x.preco_unit), 0),
-        atend: daSemana.length,
+        combos: pacs.reduce((s, x) => s + Number(x.valor), 0),
+        atend: daSemana.filter((x) => !x.pacote_id).length,
       })
       setPendentes((p as { count: number | null }).count || 0)
     })
@@ -70,8 +76,20 @@ export default function Inicio() {
     .sort((a, b) => (a.numero_chegada || 0) - (b.numero_chegada || 0))
   const proximo = naCadeira || ativos.find((a) => (a.status === 'agendado' || a.status === 'confirmado') && new Date(a.fim) > agora)
   const emAndamento = proximo && (proximo.status === 'atendendo' || new Date(proximo.inicio) <= agora)
+  const d0 = startOfDay(agora)
+  const combosHoje = combosPagos.filter((p) => p.pago_em && new Date(p.pago_em) >= d0)
+  // caixa de hoje por forma de pagamento (atendimentos, produtos e combos recebidos hoje)
+  const caixa = useMemo(() => {
+    const m = new Map<string, { valor: number; n: number }>()
+    const add = (f: string | null | undefined, v: number) => { if (v <= 0) return; const k = f || 'Não informado'; const x = m.get(k) || { valor: 0, n: 0 }; m.set(k, { valor: x.valor + v, n: x.n + 1 }) }
+    ;(hoje || []).filter((a) => a.status === 'concluido').forEach((a) => add(a.forma_pagamento, totalAgendamento(a)))
+    vendasHoje.forEach((v) => add(v.forma_pagamento, v.quantidade * Number(v.preco_unit)))
+    combosHoje.forEach((p) => add(p.pago_forma, Number(p.valor)))
+    return [...m.entries()].sort((a, b) => b[1].valor - a[1].valor)
+  }, [hoje, vendasHoje, combosHoje])
   const faturadoHoje = ativos.filter((a) => a.status === 'concluido').reduce((s, a) => s + totalAgendamento(a), 0)
     + vendasHoje.reduce((s, v) => s + v.quantidade * Number(v.preco_unit), 0)
+    + combosHoje.reduce((s, p) => s + Number(p.valor), 0)
   const previstoHoje = ativos.filter((a) => emAberto(a.status)).reduce((s, a) => s + totalAgendamento(a), 0)
 
   // janelas livres hoje (>= 30 min) — oportunidade de encaixe
@@ -260,10 +278,36 @@ export default function Inicio() {
       {/* Números */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Kpi icon={<CalendarClock />} label="Hoje" valor={`${ativos.filter((a) => a.status !== 'faltou').length}`} sub={`${ativos.filter((a) => a.status === 'concluido').length} concluídos`} />
-        <Kpi icon={<Wallet />} label="Faturado hoje" valor={brl(faturadoHoje)} sub={`+ ${brl(previstoHoje)} previsto`} destaque />
-        <Kpi icon={<TrendingUp />} label="Semana" valor={brl(semana.servicos + semana.produtos)} sub={`${semana.atend} atendimentos`} />
+        <button onClick={() => setVerCaixa(true)} className="text-left"><Kpi icon={<Wallet />} label="Faturado hoje" valor={brl(faturadoHoje)} sub={`+ ${brl(previstoHoje)} previsto · ver caixa`} destaque /></button>
+        <Kpi icon={<TrendingUp />} label="Semana" valor={brl(semana.servicos + semana.produtos + semana.combos)} sub={`${semana.atend} atendimentos`} />
         <Kpi icon={<Scissors />} label="Ticket médio" valor={brl(semana.atend ? (semana.servicos + semana.produtos) / semana.atend : 0)} sub="nesta semana" />
       </div>
+
+      <Sheet open={verCaixa} onClose={() => setVerCaixa(false)} title="Caixa de hoje">
+        <div className="space-y-4">
+          <div className="rounded-2xl border border-gold-500/40 bg-gold-500/5 p-4">
+            <p className="text-xs uppercase tracking-wider text-ink-300">Recebido hoje</p>
+            <p className="font-display text-3xl font-bold gold-text tabular-nums">{brl(faturadoHoje)}</p>
+            {previstoHoje > 0 && <p className="text-xs text-ink-400 mt-1">Ainda falta receber {brl(previstoHoje)} dos horários em aberto</p>}
+          </div>
+          {caixa.length === 0 ? (
+            <p className="text-sm text-ink-400 text-center py-6">Nada recebido ainda hoje.</p>
+          ) : (
+            <div className="card divide-y divide-ink-700">
+              {caixa.map(([forma, x]) => (
+                <div key={forma} className="flex items-center gap-3 px-4 py-3">
+                  <div className="flex-1">
+                    <p className="font-medium">{forma}</p>
+                    <p className="text-xs text-ink-400">{x.n} {x.n === 1 ? 'pagamento' : 'pagamentos'}</p>
+                  </div>
+                  <p className="font-semibold tabular-nums">{brl(x.valor)}</p>
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="text-xs text-ink-400">Use para conferir o dinheiro da gaveta e o Pix no fim do dia. Só você vê estes valores.</p>
+        </div>
+      </Sheet>
 
       <div className="grid lg:grid-cols-[1fr_340px] gap-5">
         {/* Linha do tempo de hoje */}
