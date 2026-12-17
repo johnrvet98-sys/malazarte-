@@ -11,8 +11,8 @@ import { Button, Qtd, Sheet, useToast } from './ui'
  * Se o cliente não comprou nada, entra no financeiro só o valor do serviço.
  */
 export default function Comanda({
-  agendamento, vendaCliente, onClose,
-}: { agendamento?: Agendamento | null; vendaCliente?: { cliente: Cliente | null } | null; onClose: () => void }) {
+  agendamento, vendaCliente, onClose, onConcluido,
+}: { agendamento?: Agendamento | null; vendaCliente?: { cliente: Cliente | null } | null; onClose: () => void; onConcluido?: (a: Agendamento) => void }) {
   const { produtos, atualizar } = useData()
   const toast = useToast()
   const open = !!agendamento || !!vendaCliente
@@ -65,7 +65,10 @@ export default function Comanda({
         })
     setSalvando(false)
     if (error) return toast(erroAmigavel(error), 'erro')
-    toast(agendamento ? `Atendimento fechado · ${brl(total)}` : `Venda registrada · ${brl(totalProdutos)}`)
+    if (agendamento?.cliente_id && !agendamento.pacote_id) {
+      const feito = { ...agendamento, status: 'concluido' as const, forma_pagamento: forma }
+      toast(`Atendimento fechado · ${brl(total)}`, 'ok', { rotulo: 'Marcar o próximo', fn: () => onConcluido?.(feito) })
+    } else toast(agendamento ? `Atendimento fechado · ${brl(total)}` : `Venda registrada · ${brl(totalProdutos)}`)
     atualizar()
     onClose()
   }

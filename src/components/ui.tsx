@@ -140,15 +140,16 @@ export function Segmented<T extends string>({ value, onChange, options }: {
 }
 
 /* ---------------- Toast ---------------- */
-type Toast = { id: number; texto: string; tipo: 'ok' | 'erro' }
-const ToastCtx = createContext<(texto: string, tipo?: 'ok' | 'erro') => void>(() => {})
+type Acao = { rotulo: string; fn: () => void }
+type Toast = { id: number; texto: string; tipo: 'ok' | 'erro'; acao?: Acao }
+const ToastCtx = createContext<(texto: string, tipo?: 'ok' | 'erro', acao?: Acao) => void>(() => {})
 
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [lista, setLista] = useState<Toast[]>([])
-  const toast = useCallback((texto: string, tipo: 'ok' | 'erro' = 'ok') => {
+  const toast = useCallback((texto: string, tipo: 'ok' | 'erro' = 'ok', acao?: Acao) => {
     const id = Date.now() + Math.random()
-    setLista((l) => [...l, { id, texto, tipo }])
-    setTimeout(() => setLista((l) => l.filter((t) => t.id !== id)), 3500)
+    setLista((l) => [...l, { id, texto, tipo, acao }])
+    setTimeout(() => setLista((l) => l.filter((t) => t.id !== id)), acao ? 7000 : 3500)
   }, [])
   return (
     <ToastCtx.Provider value={toast}>
@@ -160,7 +161,11 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             t.tipo === 'ok' ? 'bg-ink-800 border-gold-500/40 text-neutral-100' : 'bg-rose-950 border-rose-500/40 text-rose-100',
           )}>
             {t.tipo === 'ok' ? <CheckCircle2 className="h-4 w-4 text-gold-400" /> : <AlertCircle className="h-4 w-4 text-rose-300" />}
-            {t.texto}
+            <span className="flex-1">{t.texto}</span>
+            {t.acao && (
+              <button onClick={() => { t.acao!.fn(); setLista((l) => l.filter((x) => x.id !== t.id)) }}
+                className="shrink-0 ml-1 rounded-lg gold-bg text-ink-950 text-xs font-semibold px-2.5 py-1.5">{t.acao.rotulo}</button>
+            )}
           </div>
         ))}
       </div>

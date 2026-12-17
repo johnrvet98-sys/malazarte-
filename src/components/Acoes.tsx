@@ -63,7 +63,7 @@ export function AcoesProvider({ children }: { children: ReactNode }) {
       />
       <Chegada open={chegada} onClose={() => setChegada(false)} />
       <ComboVenda opts={combo} onClose={() => setCombo(null)} />
-      <Comanda agendamento={comanda} vendaCliente={venda} onClose={() => { setComanda(null); setVenda(null) }} />
+      <Comanda agendamento={comanda} vendaCliente={venda} onClose={() => { setComanda(null); setVenda(null) }} onConcluido={(a) => setDetalhe(a)} />
     </Ctx.Provider>
   )
 }
