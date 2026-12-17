@@ -77,3 +77,6 @@ export function baixarCSV(nome: string, linhas: (string | number)[][]) {
   a.click()
   URL.revokeObjectURL(a.href)
 }
+
+/** O barbeiro folga nesse dia da semana? */
+export const ehFolga = (p: { dias_folga?: number[] | null } | null | undefined, d: Date) => !!p?.dias_folga?.includes(d.getDay())

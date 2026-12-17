@@ -13,7 +13,7 @@ import { useWhatsApp } from '../hooks/useWhatsApp'
 import CombosAtivos from '../components/CombosAtivos'
 import MetaDoMes from '../components/MetaDoMes'
 import type { Agendamento, Pacote, VendaProduto } from '../lib/types'
-import { ABERTOS, waLink, brl, cn, duracaoTexto, emAberto, fmt, hora, minutosEntre, saudacao, STATUS, totalAgendamento } from '../lib/utils'
+import { ABERTOS, waLink, brl, cn, ehFolga, duracaoTexto, emAberto, fmt, hora, minutosEntre, saudacao, STATUS, totalAgendamento } from '../lib/utils'
 import { Button, Carregando, Sheet } from '../components/ui'
 
 export default function Inicio() {
@@ -95,7 +95,7 @@ export default function Inicio() {
 
   // janelas livres hoje (>= 30 min) — oportunidade de encaixe
   const janelas = useMemo(() => {
-    if (!profile || !hoje) return []
+    if (!profile || !hoje || ehFolga(profile, new Date())) return []
     const [hf, mf] = profile.hora_fim.split(':').map(Number)
     const fimDia = new Date(); fimDia.setHours(hf, mf, 0, 0)
     let cursor = new Date(Math.max(agora.getTime(), (() => { const d = new Date(); const [h, m] = profile.hora_inicio.split(':').map(Number); d.setHours(h, m, 0, 0); return d.getTime() })()))

@@ -11,6 +11,7 @@ export interface Profile {
   cor: string
   hora_inicio: string
   hora_fim: string
+  dias_folga?: number[] | null
   wa_lembrete_ativo: boolean
   wa_lembrete_min: number
   wa_msg_lembrete: string | null

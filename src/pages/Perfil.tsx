@@ -12,11 +12,11 @@ export default function Perfil() {
   const { profile, recarregarPerfil, sair, session } = useAuth()
   const { atualizar } = useData()
   const toast = useToast()
-  const [f, setF] = useState({ nome: '', telefone: '', cor: '#D4AF37', hora_inicio: '08:00', hora_fim: '20:00' })
+  const [f, setF] = useState({ nome: '', telefone: '', cor: '#D4AF37', hora_inicio: '08:00', hora_fim: '20:00', dias_folga: [] as number[] })
   const [salvando, setSalvando] = useState(false)
 
   useEffect(() => {
-    if (profile) setF({ nome: profile.nome, telefone: profile.telefone || '', cor: profile.cor, hora_inicio: profile.hora_inicio.slice(0, 5), hora_fim: profile.hora_fim.slice(0, 5) })
+    if (profile) setF({ nome: profile.nome, telefone: profile.telefone || '', cor: profile.cor, hora_inicio: profile.hora_inicio.slice(0, 5), hora_fim: profile.hora_fim.slice(0, 5), dias_folga: profile.dias_folga || [] })
   }, [profile])
 
   async function salvar() {
@@ -53,6 +53,19 @@ export default function Perfil() {
         <div className="grid grid-cols-2 gap-3">
           <Field label="Começo do expediente"><input type="time" className="input" value={f.hora_inicio} onChange={(e) => setF({ ...f, hora_inicio: e.target.value })} /></Field>
           <Field label="Fim do expediente"><input type="time" className="input" value={f.hora_fim} onChange={(e) => setF({ ...f, hora_fim: e.target.value })} /></Field>
+        </div>
+        <div>
+          <span className="label">Dias de folga</span>
+          <div className="flex gap-1.5">
+            {['Dom', 'Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb'].map((n, i) => {
+              const on = f.dias_folga.includes(i)
+              return (
+                <button key={n} onClick={() => setF({ ...f, dias_folga: on ? f.dias_folga.filter((x) => x !== i) : [...f.dias_folga, i].sort() })}
+                  className={cn('flex-1 h-10 rounded-xl text-sm font-medium border transition', on ? 'bg-rose-500/15 border-rose-500/50 text-rose-200' : 'bg-ink-800 border-ink-700 text-ink-300')}>{n}</button>
+              )
+            })}
+          </div>
+          <p className="text-xs text-ink-400 mt-1.5">Nesses dias a agenda não mostra horários livres. Encaixe ainda é possível.</p>
         </div>
         <Button className="w-full" size="lg" onClick={salvar} loading={salvando}>Salvar</Button>
       </div>

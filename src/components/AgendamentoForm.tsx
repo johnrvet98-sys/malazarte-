@@ -6,7 +6,7 @@ import { useAuth } from '../hooks/useAuth'
 import { useData } from '../hooks/useData'
 import type { Agendamento, Cliente, ServicoItem } from '../lib/types'
 import { useDeSempre, BotaoDeSempre, useFaltas } from './DeSempre'
-import { brl, cn, mascaraTelefone, minutosDe } from '../lib/utils'
+import { brl, cn, ehFolga, mascaraTelefone, minutosDe } from '../lib/utils'
 import { Button, Field, Sheet, useToast } from './ui'
 
 export interface NovoOpts {
@@ -74,6 +74,7 @@ export default function AgendamentoForm({ opts, onClose }: { opts: NovoOpts | nu
     if (!profile) return []
     const ini = minutosDe(profile.hora_inicio), fim = minutosDe(profile.hora_fim)
     const d = new Date(dia + 'T12:00:00')
+    if (ehFolga(profile, d)) return []
     const agora = new Date()
     const minAgora = isToday(d) ? agora.getHours() * 60 + agora.getMinutes() : -1
     const out: string[] = []
@@ -279,7 +280,7 @@ export default function AgendamentoForm({ opts, onClose }: { opts: NovoOpts | nu
               </p>
             )}
             {livres.length === 0 ? (
-              <p className="text-sm text-ink-300">Sem horários livres nesse dia. Use o encaixe manual.</p>
+              <p className="text-sm text-ink-300">{ehFolga(profile, new Date(dia + 'T12:00:00')) ? 'É seu dia de folga. Se quiser atender mesmo assim, use o encaixe manual.' : 'Sem horários livres nesse dia. Use o encaixe manual.'}</p>
             ) : (
               <div className="flex flex-wrap gap-2 max-h-40 overflow-y-auto no-scrollbar">
                 {livres.map((h) => (

@@ -9,7 +9,7 @@ import { useAuth } from '../hooks/useAuth'
 import { useData } from '../hooks/useData'
 import { useAcoes } from '../components/Acoes'
 import type { AgendaItem, Agendamento, Bloqueio } from '../lib/types'
-import { brl, cn, emAberto, fmt, hora, minutosDe, STATUS, totalAgendamento } from '../lib/utils'
+import { brl, cn, ehFolga, emAberto, fmt, hora, minutosDe, STATUS, totalAgendamento } from '../lib/utils'
 import { Avatar, Button, Field, Segmented, Sheet, useToast } from '../components/ui'
 
 type Modo = 'grade' | 'moderna' | 'mes'
@@ -164,7 +164,7 @@ function Lista({ dia, meus, bloqs, agora, onBloquear, onDesbloquear }: {
       if (conta && f > cursor) cursor = f
     }
     if (differenceInMinutes(fim, cursor) >= 15) out.push({ tipo: 'livre', de: cursor, ate: fim })
-    return out
+    return ehFolga(profile, dia) ? out.filter((b) => b.tipo !== 'livre') : out
   }, [meus, bloqs, dia, profile, agora])
 
   // linha do "agora" (só hoje) antes do primeiro item que ainda não terminou; rola até ela ao abrir
@@ -193,7 +193,8 @@ function Lista({ dia, meus, bloqs, agora, onBloquear, onDesbloquear }: {
         <span className="chip !py-1 whitespace-nowrap text-gold-300">{brl(total)} no dia</span>
         <button onClick={() => { const d = new Date(dia); d.setHours(12, 0, 0, 0); onBloquear(d, new Date(d.getTime() + 3600e3)) }} className="chip !py-1 ml-auto whitespace-nowrap inline-flex items-center gap-1 text-ink-300 hover:text-neutral-100"><Ban className="h-3.5 w-3.5" /> Bloquear</button>
       </div>
-      {blocos.length === 0 && <p className="text-sm text-ink-400 text-center py-10">Fora do seu horário de trabalho.</p>}
+      {ehFolga(profile, dia) && <p className="text-sm text-rose-200 bg-rose-500/10 border border-rose-500/30 rounded-xl px-3 py-2">Dia de folga. Se precisar, ainda dá para encaixar alguém pelo botão +.</p>}
+      {blocos.length === 0 && !ehFolga(profile, dia) && <p className="text-sm text-ink-400 text-center py-10">Fora do seu horário de trabalho.</p>}
       <div className="space-y-2">
         {blocos.flatMap((b, i) => [i === idxAgora ? marcador : null, b.tipo === 'bloq' ? (
           <button
@@ -342,6 +343,11 @@ function Grade({ dia, meus, equipeAg, agora, onOutro, onDesbloquear }: {
                   }}
                   onClick={(e) => clicarColuna(e, b.id)}
                 >
+                  {ehFolga(b, dia) && (
+                    <div className="absolute inset-0 bg-black/50 z-[1] pointer-events-none flex justify-center pt-6">
+                      <span className="text-[11px] font-semibold text-ink-300 bg-ink-850/90 rounded-full px-2 py-0.5 h-fit">Folga</span>
+                    </div>
+                  )}
                   {/* fora do expediente */}
                   <div className="absolute inset-x-0 top-0 bg-black/40" style={{ height: Math.max(0, (bi - ini0) * PX_MIN) }} />
                   <div className="absolute inset-x-0 bottom-0 bg-black/40" style={{ height: Math.max(0, (fim0 - bf) * PX_MIN) }} />
