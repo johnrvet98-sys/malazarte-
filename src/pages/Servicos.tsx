@@ -54,18 +54,30 @@ function useTemposMedios(): Medias {
   return m
 }
 
-function MediaReal({ m, previsto }: { m?: { min: number; n: number }; previsto: number }) {
+function MediaReal({ m, previsto, onUsar }: { m?: { min: number; n: number }; previsto: number; onUsar?: (min: number) => void }) {
   if (!m) return <p className="text-[11px] text-ink-500 mt-2 flex items-center gap-1"><Timer className="h-3 w-3" /> Tempo real: ainda sem medições</p>
   const dif = m.min - previsto
   return (
     <p className={cn('text-[11px] mt-2 flex items-center gap-1', Math.abs(dif) <= 5 ? 'text-emerald-300' : 'text-orange-300')}>
-      <Timer className="h-3 w-3" /> Tempo real: {m.min} min em média ({m.n} atend.){Math.abs(dif) > 5 && ` · ${dif > 0 ? '+' : ''}${dif} min do previsto`}
+      <Timer className="h-3 w-3 shrink-0" /> <span className="flex-1">Tempo real: {m.min} min em média ({m.n} atend.){Math.abs(dif) > 5 && ` · ${dif > 0 ? '+' : ''}${dif} min do previsto`}</span>
+      {onUsar && Math.abs(dif) > 5 && m.n >= 3 && (
+        <span role="button" tabIndex={0} onClick={(e) => { e.stopPropagation(); onUsar(Math.max(5, Math.round(m.min / 5) * 5)) }}
+          className="shrink-0 rounded-lg border border-orange-400/40 px-2 py-0.5 font-semibold hover:bg-orange-400/10">
+          Usar {Math.max(5, Math.round(m.min / 5) * 5)} min
+        </span>
+      )}
     </p>
   )
 }
 
 export default function Servicos() {
   const { servicos, atualizar } = useData()
+  async function usarTempo(sv: Servico, min: number) {
+    if (!confirm(`Mudar o tempo de "${sv.nome}" de ${sv.duracao_min} para ${min} min? Vale para os próximos agendamentos.`)) return
+    const { error } = await supabase.from('servicos').update({ duracao_min: min }).eq('id', sv.id)
+    if (error) return toast(erroAmigavel(error), 'erro')
+    toast(`${sv.nome}: agora ${min} min`); atualizar()
+  }
   const toast = useToast()
   const [aba, setAba] = useState<Aba>('servicos')
   const [form, setForm] = useState<Partial<Servico> | null>(null)
@@ -114,7 +126,7 @@ export default function Servicos() {
                     <span className="text-sm text-ink-300 flex items-center gap-1"><Clock className="h-3.5 w-3.5" /> {s.duracao_min} min</span>
                     <span className="font-display text-xl font-bold gold-text">{brl(s.preco)}</span>
                   </div>
-                  <MediaReal m={medias[s.id]} previsto={s.duracao_min} />
+                  <MediaReal m={medias[s.id]} previsto={s.duracao_min} onUsar={(min) => usarTempo(s, min)} />
                 </button>
               ))}
             </div>
@@ -160,7 +172,7 @@ export default function Servicos() {
                         <span className="font-display text-xl font-bold gold-text">{brl(c.preco)}</span>
                       </span>
                     </div>
-                    <MediaReal m={medias[c.id]} previsto={c.duracao_min} />
+                    <MediaReal m={medias[c.id]} previsto={c.duracao_min} onUsar={(min) => usarTempo(c, min)} />
                   </button>
                 )
               })}
