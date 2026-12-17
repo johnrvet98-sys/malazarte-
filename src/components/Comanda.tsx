@@ -20,9 +20,10 @@ export default function Comanda({
   const [forma, setForma] = useState<string>('Pix')
   const [desconto, setDesconto] = useState('')
   const [busca, setBusca] = useState('')
+  const [recebido, setRecebido] = useState('')
   const [salvando, setSalvando] = useState(false)
 
-  useEffect(() => { if (open) { setItens({}); setForma('Pix'); setDesconto(''); setBusca('') } }, [open])
+  useEffect(() => { if (open) { setItens({}); setForma('Pix'); setDesconto(''); setBusca(''); setRecebido('') } }, [open])
 
   const disponiveis = produtos.filter((p) => p.ativo && (p.quantidade > 0 || itens[p.id]) &&
     (!busca || p.nome.toLowerCase().includes(busca.toLowerCase())))
@@ -34,6 +35,7 @@ export default function Comanda({
   const servico = Number(agendamento?.valor_servico || 0)
   const desc = Math.min(Number(desconto.replace(',', '.')) || 0, servico)
   const total = servico - desc + totalProdutos
+  const rec = forma === 'Dinheiro' ? Number(recebido.replace(/\./g, '').replace(',', '.')) || 0 : 0
 
   async function confirmar() {
     const lista = Object.entries(itens).filter(([, q]) => q > 0).map(([produto_id, quantidade]) => ({ produto_id, quantidade }))
@@ -62,6 +64,7 @@ export default function Comanda({
           <div className="flex-1">
             <p className="text-xs text-ink-400">Total a receber</p>
             <p className="font-display text-2xl font-bold gold-text">{brl(total)}</p>
+            {rec > 0 && <p className={cn('text-xs font-semibold', rec >= total ? 'text-emerald-300' : 'text-rose-300')}>{rec >= total ? `Troco ${brl(rec - total)}` : `Faltam ${brl(total - rec)}`}</p>}
           </div>
           <Button size="lg" onClick={confirmar} loading={salvando}>
             <Receipt className="h-5 w-5" /> Confirmar
@@ -121,6 +124,28 @@ export default function Comanda({
               <button key={f} className={cn('chip', forma === f && 'chip-on')} onClick={() => setForma(f)}>{f}</button>
             ))}
           </div>
+          {forma === 'Dinheiro' && total > 0 && (() => {
+            const notas = [Math.ceil(total / 10) * 10, 50, 100, 200].filter((v, i, a) => v > total && a.indexOf(v) === i).slice(0, 3)
+            return (
+              <div className="mt-3 rounded-xl border border-ink-700 bg-ink-850 p-3 space-y-2">
+                <div className="flex items-center gap-2">
+                  <span className="text-sm text-ink-300 shrink-0">Recebi</span>
+                  <div className="relative flex-1">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400 text-sm">R$</span>
+                    <input inputMode="decimal" className="input !h-10 pl-9" placeholder="0,00" value={recebido} onChange={(e) => setRecebido(e.target.value.replace(/[^\d.,]/g, ''))} />
+                  </div>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {notas.map((v) => <button key={v} className="chip !py-1 text-sm" onClick={() => setRecebido(String(v))}>{brl(v)}</button>)}
+                </div>
+                {rec > 0 && (
+                  rec >= total
+                    ? <p className="text-lg font-semibold text-emerald-300">Troco: {brl(rec - total)}</p>
+                    : <p className="text-sm text-rose-300">Faltam {brl(total - rec)}</p>
+                )}
+              </div>
+            )
+          })()}
         </section>
       </div>
     </Sheet>
