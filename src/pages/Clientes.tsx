@@ -197,6 +197,14 @@ function FichaCliente({ cliente, onClose, onEditar }: { cliente: Cliente | null;
           <Mini label="Total gasto" valor={brl(gasto)} />
           <Mini label="Última vez" valor={haQuanto(ultima)} />
         </div>
+        {(() => {
+          const faltas = (ags || []).filter((x) => x.status === 'faltou').length
+          return faltas > 0 ? (
+            <p className="text-sm text-rose-300 bg-rose-500/10 border border-rose-500/30 rounded-xl px-3 py-2">
+              Faltou {faltas} {faltas === 1 ? 'vez' : 'vezes'} sem avisar{feitos.length ? ` (veio ${feitos.length})` : ''}. Vale confirmar pelo WhatsApp antes.
+            </p>
+          ) : null
+        })()}
         {cliente.observacoes && <p className="text-sm text-ink-300 italic">“{cliente.observacoes}”</p>}
 
         <div className="grid grid-cols-2 gap-2">

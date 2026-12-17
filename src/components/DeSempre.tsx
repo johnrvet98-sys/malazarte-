@@ -43,3 +43,18 @@ export function BotaoDeSempre({ cliente, itens, onUsar }: { cliente: Cliente | n
     </button>
   )
 }
+
+/** Quantas vezes o cliente faltou (marcado como "Faltou") nos atendimentos deste barbeiro */
+export function useFaltas(cliente: Cliente | null, ativo: boolean) {
+  const { profile } = useAuth()
+  const [n, setN] = useState(0)
+  useEffect(() => {
+    setN(0)
+    if (!ativo || !cliente || !profile) return
+    let vivo = true
+    supabase.from('agendamentos').select('id', { count: 'exact', head: true }).eq('barbeiro_id', profile.id).eq('cliente_id', cliente.id).eq('status', 'faltou')
+      .then(({ count }) => { if (vivo) setN(count || 0) })
+    return () => { vivo = false }
+  }, [cliente?.id, ativo]) // eslint-disable-line
+  return n
+}

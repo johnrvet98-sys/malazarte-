@@ -5,7 +5,7 @@ import { supabase, erroAmigavel } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { useData } from '../hooks/useData'
 import type { Agendamento, Cliente, ServicoItem } from '../lib/types'
-import { useDeSempre, BotaoDeSempre } from './DeSempre'
+import { useDeSempre, BotaoDeSempre, useFaltas } from './DeSempre'
 import { brl, cn, mascaraTelefone, minutosDe } from '../lib/utils'
 import { Button, Field, Sheet, useToast } from './ui'
 
@@ -96,6 +96,7 @@ export default function AgendamentoForm({ opts, onClose }: { opts: NovoOpts | nu
     : clientes.slice(0, 6)
 
   const deSempre = useDeSempre(cliente, !!opts && !ed)
+  const faltas = useFaltas(cliente, !!opts)
 
   const toggleServ = (s: ServicoItem) =>
     setSel((l) => (l.some((x) => x.id === s.id) ? l.filter((x) => x.id !== s.id) : [...l, s]))
@@ -166,6 +167,7 @@ export default function AgendamentoForm({ opts, onClose }: { opts: NovoOpts | nu
               <div>
                 <p className="font-medium">{cliente.nome}</p>
                 {cliente.telefone && <p className="text-xs text-ink-300">{cliente.telefone}</p>}
+                {faltas > 0 && <p className="text-xs text-rose-300 mt-0.5">Já faltou {faltas} {faltas === 1 ? 'vez' : 'vezes'} · confirme antes</p>}
               </div>
               <button className="text-sm text-gold-300" onClick={() => setCliente(null)}>Trocar</button>
             </div>
