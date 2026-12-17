@@ -24,6 +24,21 @@ export default function Comanda({
   const [salvando, setSalvando] = useState(false)
 
   useEffect(() => { if (open) { setItens({}); setForma('Pix'); setDesconto(''); setBusca(''); setRecebido('') } }, [open])
+  // começa com a forma de pagamento que o cliente usou da última vez
+  const [formaUsual, setFormaUsual] = useState<string | null>(null)
+  useEffect(() => {
+    setFormaUsual(null)
+    const cid = agendamento?.cliente_id
+    if (!open || !cid) return
+    let vivo = true
+    supabase.from('agendamentos').select('forma_pagamento').eq('cliente_id', cid).eq('status', 'concluido')
+      .not('forma_pagamento', 'is', null).order('concluido_em', { ascending: false }).limit(1)
+      .then(({ data }) => {
+        const f = data?.[0]?.forma_pagamento as string | undefined
+        if (vivo && f && (FORMAS as readonly string[]).includes(f)) { setForma(f); setFormaUsual(f) }
+      })
+    return () => { vivo = false }
+  }, [open, agendamento?.id]) // eslint-disable-line
 
   const disponiveis = produtos.filter((p) => p.ativo && (p.quantidade > 0 || itens[p.id]) &&
     (!busca || p.nome.toLowerCase().includes(busca.toLowerCase())))
@@ -118,7 +133,7 @@ export default function Comanda({
         </section>
 
         <section>
-          <span className="label">Forma de pagamento</span>
+          <span className="label">Forma de pagamento {formaUsual && <span className="normal-case text-ink-400 font-normal">· costuma pagar no {formaUsual}</span>}</span>
           <div className="flex flex-wrap gap-2">
             {FORMAS.map((f) => (
               <button key={f} className={cn('chip', forma === f && 'chip-on')} onClick={() => setForma(f)}>{f}</button>
