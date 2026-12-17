@@ -1,11 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { differenceInDays } from 'date-fns'
-import { Search, UserPlus, Users, MessageCircle, Clock, CalendarPlus, ShoppingBag, Pencil, Trash2 } from 'lucide-react'
+import { Search, UserPlus, Users, MessageCircle, Clock, Download, CalendarPlus, ShoppingBag, Pencil, Trash2 } from 'lucide-react'
 import { supabase, erroAmigavel } from '../lib/supabase'
 import { useData } from '../hooks/useData'
 import { useAcoes } from '../components/Acoes'
 import type { Agendamento, Cliente, VendaProduto } from '../lib/types'
-import { brl, cn, fmt, mascaraTelefone, soDigitos, STATUS, totalAgendamento, waLink } from '../lib/utils'
+import { baixarCSV, brl, cn, fmt, mascaraTelefone, soDigitos, STATUS, totalAgendamento, waLink } from '../lib/utils'
 import { Avatar, Button, Carregando, Field, PageHeader, Segmented, Sheet, Vazio, useToast } from '../components/ui'
 import { useAuth } from '../hooks/useAuth'
 
@@ -58,11 +58,24 @@ export default function Clientes() {
     return [...m.entries()]
   }, [lista])
 
+  function exportar() {
+    baixarCSV(`malazarte-clientes-${fmt(new Date(), 'yyyy-MM-dd')}.csv`, [
+      ['Nome', 'WhatsApp', 'Aniversário', 'Última visita', 'Preferências'],
+      ...[...clientes].sort((a, b) => a.nome.localeCompare(b.nome)).map((c) => [
+        c.nome, c.telefone || '', c.aniversario ? fmt(c.aniversario + 'T12:00:00', 'dd/MM/yyyy') : '',
+        ultimas.get(c.id) ? fmt(ultimas.get(c.id)!, 'dd/MM/yyyy') : '', c.observacoes || '',
+      ]),
+    ])
+  }
+
   return (
     <div>
       <PageHeader
         titulo="Meus clientes" sub={`${clientes.length} cadastrados`}
-        acao={<Button onClick={() => setForm({})}><UserPlus className="h-5 w-5" /> <span className="hidden sm:inline">Novo cliente</span></Button>}
+        acao={<div className="flex gap-2">
+          {clientes.length > 0 && <Button variant="outline" onClick={exportar} aria-label="Baixar lista de clientes"><Download className="h-5 w-5" /> <span className="hidden sm:inline">Exportar</span></Button>}
+          <Button onClick={() => setForm({})}><UserPlus className="h-5 w-5" /> <span className="hidden sm:inline">Novo cliente</span></Button>
+        </div>}
       />
       <div className="relative mb-4">
         <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-400" />
