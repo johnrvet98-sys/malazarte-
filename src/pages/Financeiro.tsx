@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import {
-  addMonths, addWeeks, subDays, eachDayOfInterval, endOfMonth, endOfWeek, isSameDay, startOfMonth, startOfWeek,
+  addMonths, addWeeks, subMonths, subWeeks, subDays, eachDayOfInterval, endOfMonth, endOfWeek, isSameDay, startOfMonth, startOfWeek,
 } from 'date-fns'
-import { ChevronLeft, ChevronRight, Download, Scissors, ShoppingBag, Users, Receipt, Lock, Crown } from 'lucide-react'
+import { ChevronLeft, ChevronRight, Download, TrendingUp, TrendingDown, Scissors, ShoppingBag, Users, Receipt, Lock, Crown } from 'lucide-react'
 import { supabase } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { useData } from '../hooks/useData'
@@ -22,6 +22,7 @@ export default function Financeiro() {
   const [ags, setAgs] = useState<Agendamento[] | null>(null)
   const [vendas, setVendas] = useState<VendaProduto[]>([])
   const [pacotes, setPacotes] = useState<Pacote[]>([])
+  const [anterior, setAnterior] = useState<number | null>(null)
 
   const ini = periodo === 'semana' ? startOfWeek(ref, { weekStartsOn: 1 }) : startOfMonth(ref)
   const fim = periodo === 'semana' ? endOfWeek(ref, { weekStartsOn: 1 }) : endOfMonth(ref)
@@ -37,6 +38,26 @@ export default function Financeiro() {
       supabase.from('pacotes').select('*').eq('barbeiro_id', profile.id).gte('created_at', subDays(ini, 400).toISOString()),
     ]).then(([a, v, p]) => { setAgs((a.data || []) as Agendamento[]); setVendas((v.data || []) as VendaProduto[]); setPacotes((p.data || []) as Pacote[]) })
   }, [profile, versao, ini.getTime(), fim.getTime()]) // eslint-disable-line
+
+  // comparação com o período anterior (até o mesmo ponto, se o período atual ainda está em andamento)
+  const emAndamento = new Date() < fim
+  useEffect(() => {
+    if (!profile) return
+    setAnterior(null)
+    const volta = (d: Date) => (periodo === 'semana' ? subWeeks(d, 1) : subMonths(d, 1))
+    const a = volta(ini).toISOString(), b = volta(emAndamento ? new Date() : fim).toISOString()
+    Promise.all([
+      supabase.from('agendamentos').select('valor_servico,desconto').eq('barbeiro_id', profile.id).eq('status', 'concluido').gte('concluido_em', a).lte('concluido_em', b),
+      supabase.from('vendas_produtos').select('quantidade,preco_unit').eq('barbeiro_id', profile.id).gte('created_at', a).lte('created_at', b),
+      supabase.from('pacotes').select('valor').eq('barbeiro_id', profile.id).gte('pago_em', a).lte('pago_em', b),
+    ]).then(([x, y, z]) => {
+      if (x.error || y.error || z.error) return
+      setAnterior(
+        (x.data || []).reduce((t, g) => t + totalAgendamento(g as { valor_servico: number; desconto: number }), 0)
+        + (y.data || []).reduce((t, v) => t + v.quantidade * Number(v.preco_unit), 0)
+        + (z.data || []).reduce((t, p) => t + Number(p.valor), 0))
+    })
+  }, [profile, versao, periodo, ini.getTime(), fim.getTime()]) // eslint-disable-line
 
   const r = useMemo(() => {
     const lista = ags || []
@@ -117,6 +138,19 @@ export default function Financeiro() {
           <div className="relative overflow-hidden rounded-3xl border border-gold-500/30 bg-gradient-to-br from-ink-800 to-ink-950 p-5">
             <p className="text-xs uppercase tracking-[.2em] text-gold-400 font-semibold">Total {periodo === 'semana' ? 'da semana' : 'do mês'}</p>
             <p className="font-display text-4xl sm:text-5xl font-bold gold-text mt-1 tabular-nums">{brl(r.total)}</p>
+            {anterior !== null && (anterior > 0 || r.total > 0) && (() => {
+              const quem = periodo === 'semana' ? 'semana passada' : 'mês passado'
+              const comp = emAndamento ? `o mesmo ponto da ${periodo === 'semana' ? 'semana passada' : 'do mês passado'}`.replace('da do', 'do') : quem
+              if (anterior === 0) return <p className="text-xs text-ink-400 mt-1">Sem faturamento em {comp} para comparar</p>
+              const pct = Math.round(((r.total - anterior) / anterior) * 100)
+              const sobe = pct >= 0
+              return (
+                <p className={cn('text-sm mt-1 flex flex-wrap items-center gap-x-1.5', sobe ? 'text-emerald-300' : 'text-rose-300')}>
+                  {sobe ? <TrendingUp className="h-4 w-4" /> : <TrendingDown className="h-4 w-4" />}
+                  {sobe ? '+' : ''}{pct}% <span className="text-ink-400">vs {comp} ({brl(anterior)})</span>
+                </p>
+              )
+            })()}
             <div className="mt-4 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3">
               <Info icon={<Scissors />} label="Serviços" valor={brl(r.servicos)} />
               <Info icon={<ShoppingBag />} label="Produtos" valor={brl(r.produtos)} />
