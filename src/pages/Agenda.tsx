@@ -167,6 +167,25 @@ function Lista({ dia, meus, bloqs, agora, onBloquear, onDesbloquear }: {
     return out
   }, [meus, bloqs, dia, profile, agora])
 
+  // linha do "agora" (só hoje) antes do primeiro item que ainda não terminou; rola até ela ao abrir
+  const agoraRef = useRef<HTMLDivElement>(null)
+  const idxAgora = !isToday(dia) ? -1 : blocos.findIndex((b) =>
+    b.tipo === 'livre' ? b.ate > agora : new Date(b.tipo === 'bloq' ? b.b.fim : b.a.fim) > agora)
+  const rolou = useRef('')
+  useEffect(() => {
+    const chave = dia.toDateString()
+    if (idxAgora > 0 && agoraRef.current && rolou.current !== chave) {
+      rolou.current = chave
+      agoraRef.current.scrollIntoView({ block: 'center' })
+    }
+  }, [idxAgora, dia])
+  const marcador = (
+    <div key="agora" ref={agoraRef} className="flex items-center gap-2 scroll-mt-24">
+      <span className="text-[11px] font-semibold text-rose-400 tabular-nums">Agora · {hora(agora)}</span>
+      <span className="flex-1 h-px bg-rose-500/60" />
+    </div>
+  )
+
   return (
     <div className="space-y-3">
       <div className="flex gap-2 text-xs">
@@ -176,7 +195,7 @@ function Lista({ dia, meus, bloqs, agora, onBloquear, onDesbloquear }: {
       </div>
       {blocos.length === 0 && <p className="text-sm text-ink-400 text-center py-10">Fora do seu horário de trabalho.</p>}
       <div className="space-y-2">
-        {blocos.map((b) => b.tipo === 'bloq' ? (
+        {blocos.flatMap((b, i) => [i === idxAgora ? marcador : null, b.tipo === 'bloq' ? (
           <button
             key={'b' + b.b.id}
             onClick={() => onDesbloquear(b.b.id, b.b.motivo)}
@@ -203,7 +222,7 @@ function Lista({ dia, meus, bloqs, agora, onBloquear, onDesbloquear }: {
           </div>
         ) : (
           <CartaoAg key={b.a.id} a={b.a} agora={agora} />
-        ))}
+        )])}
       </div>
     </div>
   )
