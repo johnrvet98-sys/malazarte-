@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import {
-  Home, CalendarDays, Users, Wallet, Menu, Scissors, Package, ShieldCheck, UserCog, LogOut, MessageCircle, X,
+  Home, CalendarDays, Users, Wallet, Menu, Scissors, Package, ShieldCheck, UserCog, LogOut, MessageCircle, X, Download, Share, SquarePlus,
 } from 'lucide-react'
+import { ehIphone, instalado, ouvirInstalacao, pedirInstalacao, podePedir } from '../lib/instalar'
 import { useAuth } from '../hooks/useAuth'
 import { useWhatsApp } from '../hooks/useWhatsApp'
-import { Avatar } from './ui'
+import { Avatar, Sheet } from './ui'
 import { cn } from '../lib/utils'
 
 const ITENS = [
@@ -23,6 +24,10 @@ function Navegacao({ onNavegar }: { onNavegar?: () => void }) {
   const { profile, isAdmin, sair } = useAuth()
   const wa = useWhatsApp()
   const nav = useNavigate()
+  const [, refazer] = useState(0)
+  const [ajudaIphone, setAjudaIphone] = useState(false)
+  useEffect(() => ouvirInstalacao(() => refazer((n) => n + 1)), [])
+  const mostrarInstalar = !instalado() && (podePedir() || ehIphone())
   const itens = [
     ...ITENS,
     ...(isAdmin ? [{ to: '/equipe', label: 'Equipe', icon: ShieldCheck }] : []),
@@ -68,11 +73,24 @@ function Navegacao({ onNavegar }: { onNavegar?: () => void }) {
         ))}
       </nav>
 
-      <div className="p-3 border-t border-ink-700 pb-safe">
+      <div className="p-3 border-t border-ink-700 pb-safe space-y-1">
+        {mostrarInstalar && (
+          <button onClick={() => (podePedir() ? pedirInstalacao() : setAjudaIphone(true))} className="w-full flex items-center gap-3 rounded-xl px-3.5 py-3 text-[15px] text-gold-300 hover:bg-gold-500/10">
+            <Download className="h-5 w-5" /> Instalar o app no celular
+          </button>
+        )}
         <button onClick={sair} className="w-full flex items-center gap-3 rounded-xl px-3.5 py-3 text-[15px] text-rose-300 hover:bg-rose-500/10">
           <LogOut className="h-5 w-5" /> Sair
         </button>
       </div>
+      <Sheet open={ajudaIphone} onClose={() => setAjudaIphone(false)} title="Instalar no iPhone">
+        <ol className="space-y-3 text-[15px]">
+          <li className="flex gap-3"><span className="grid place-items-center h-7 w-7 rounded-full gold-bg text-ink-950 font-bold text-sm shrink-0">1</span><span>Abra este app no <b>Safari</b>.</span></li>
+          <li className="flex gap-3"><span className="grid place-items-center h-7 w-7 rounded-full gold-bg text-ink-950 font-bold text-sm shrink-0">2</span><span>Toque em <b>Compartilhar</b> <Share className="inline h-4 w-4 text-sky-400" /> na barra de baixo.</span></li>
+          <li className="flex gap-3"><span className="grid place-items-center h-7 w-7 rounded-full gold-bg text-ink-950 font-bold text-sm shrink-0">3</span><span>Escolha <b>Adicionar à Tela de Início</b> <SquarePlus className="inline h-4 w-4" /> e confirme.</span></li>
+        </ol>
+        <p className="text-sm text-ink-400 mt-4">Pronto: a Malazarte vira um ícone no celular e abre em tela cheia, como um app.</p>
+      </Sheet>
     </div>
   )
 }
