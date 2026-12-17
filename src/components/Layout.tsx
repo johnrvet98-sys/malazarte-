@@ -37,7 +37,7 @@ function Navegacao({ onNavegar }: { onNavegar?: () => void }) {
   return (
     <div className="flex h-full flex-col">
       <div className="flex items-center gap-3 px-5 pt-6 pb-5">
-        <img src="/logo.png" alt="Malazarte" className="h-12 w-12 rounded-full" />
+        <img src="/logo-320.webp" alt="Malazarte" className="h-12 w-12 rounded-full" />
         <div>
           <p className="font-display text-lg font-bold gold-text leading-tight">MALAZARTE</p>
           <p className="text-[11px] tracking-[.3em] text-ink-300">BARBEARIA</p>
@@ -123,7 +123,7 @@ export default function Layout() {
       <header className="lg:hidden sticky top-0 z-30 bg-ink-900/90 backdrop-blur border-b border-ink-800 pt-safe-top">
         <div className="flex items-center justify-between gap-3 px-4 h-14">
         <button onClick={() => nav('/')} className="flex items-center gap-2.5 min-w-0">
-          <img src="/logo.png" alt="" className="h-8 w-8 rounded-full" />
+          <img src="/logo-320.webp" alt="" className="h-8 w-8 rounded-full" />
           <span className="font-display font-bold tracking-wide gold-text">MALAZARTE</span>
           {atual && atual.to !== '/' && <span className="text-sm text-ink-400 truncate">· {atual.label}</span>}
         </button>

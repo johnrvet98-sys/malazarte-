@@ -112,7 +112,7 @@ export default function CombosAtivos() {
                         cheia ? 'border-gold-500 bg-ink-950 shadow-[0_0_14px_rgba(212,175,55,.45)]' : 'border-ink-500 bg-transparent',
                         nova && 'scale-125',
                       )}>
-                        {cheia && <img src="/logo.png" alt="" className="h-6 w-6 rounded-full" />}
+                        {cheia && <img src="/logo-320.webp" alt="" className="h-6 w-6 rounded-full" />}
                       </span>
                     )
                   })}
@@ -125,7 +125,7 @@ export default function CombosAtivos() {
 
       <Pergunta
         open={!!usar} carregando={ocupado}
-        icone={<img src="/logo.png" alt="" className="h-16 w-16 rounded-full shadow-gold" />}
+        icone={<img src="/logo-320.webp" alt="" className="h-16 w-16 rounded-full shadow-gold" />}
         titulo="Confirmar corte do combo?"
         texto={usar && <>{usar.cliente_nome} · corte {usar.usos.length + 1} de {usar.total}</>}
         onSim={confirmarCorte} onNao={() => setUsar(null)}

@@ -10,7 +10,7 @@ function Moldura({ children }: { children: React.ReactNode }) {
     <div className="min-h-full flex items-center justify-center p-5">
       <div className="w-full max-w-sm">
         <div className="flex flex-col items-center mb-7">
-          <img src="/logo.png" alt="Malazarte Barbearia" className="h-32 w-32 rounded-full shadow-gold" />
+          <img src="/logo-320.webp" alt="Malazarte Barbearia" className="h-32 w-32 rounded-full shadow-gold" />
         </div>
         {children}
       </div>

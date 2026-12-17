@@ -203,7 +203,7 @@ export default function Inicio() {
 
       {/* Próximo cliente */}
       <div className="relative overflow-hidden rounded-3xl border border-gold-500/30 bg-gradient-to-br from-ink-800 via-ink-850 to-ink-950 p-5 sm:p-6">
-        <img src="/logo.png" alt="" className="pointer-events-none absolute -right-10 -bottom-10 h-52 w-52 opacity-[.07]" />
+        <img src="/logo-320.webp" alt="" className="pointer-events-none absolute -right-10 -bottom-10 h-52 w-52 opacity-[.07]" />
         {proximo ? (
           <div className="relative">
             <p className="text-xs uppercase tracking-[.2em] text-gold-400 font-semibold">
