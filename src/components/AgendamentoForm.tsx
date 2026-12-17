@@ -175,6 +175,15 @@ export default function AgendamentoForm({ opts, onClose }: { opts: NovoOpts | nu
             <div className="space-y-2">
               <input className="input" placeholder="Nome do cliente" value={nomeNovo} onChange={(e) => setNomeNovo(e.target.value)} autoFocus />
               <input className="input" placeholder="WhatsApp (opcional)" inputMode="tel" value={telNovo} onChange={(e) => setTelNovo(mascaraTelefone(e.target.value))} />
+              {(() => {
+                const d = telNovo.replace(/\D/g, '')
+                const ja = d.length >= 8 ? clientes.find((x) => (x.telefone || '').replace(/\D/g, '').slice(-8) === d.slice(-8)) : undefined
+                return ja ? (
+                  <button onClick={() => { setCliente(ja); setNovoCli(false) }} className="w-full text-left text-sm rounded-xl border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-amber-200">
+                    Esse WhatsApp já é de <b>{ja.nome}</b>. Toque para usar o cadastro dele.
+                  </button>
+                ) : null
+              })()}
               <button className="text-sm text-ink-300" onClick={() => setNovoCli(false)}>← Buscar cliente cadastrado</button>
             </div>
           ) : (

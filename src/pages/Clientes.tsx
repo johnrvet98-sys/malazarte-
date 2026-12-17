@@ -5,7 +5,7 @@ import { supabase, erroAmigavel } from '../lib/supabase'
 import { useData } from '../hooks/useData'
 import { useAcoes } from '../components/Acoes'
 import type { Agendamento, Cliente, VendaProduto } from '../lib/types'
-import { brl, cn, fmt, mascaraTelefone, STATUS, totalAgendamento, waLink } from '../lib/utils'
+import { brl, cn, fmt, mascaraTelefone, soDigitos, STATUS, totalAgendamento, waLink } from '../lib/utils'
 import { Avatar, Button, Carregando, Field, PageHeader, Segmented, Sheet, Vazio, useToast } from '../components/ui'
 import { useAuth } from '../hooks/useAuth'
 
@@ -130,14 +130,20 @@ export default function Clientes() {
 }
 
 function FormCliente({ valor, onClose }: { valor: Partial<Cliente> | null; onClose: () => void }) {
-  const { atualizar } = useData()
+  const { atualizar, clientes } = useData()
   const toast = useToast()
   const [c, setC] = useState<Partial<Cliente>>({})
   const [salvando, setSalvando] = useState(false)
   useEffect(() => { if (valor) setC(valor) }, [valor])
 
+  const dig = soDigitos(c.telefone || '')
+  const mesmoTel = dig.length >= 8 ? clientes.find((x) => x.id !== c.id && soDigitos(x.telefone || '').slice(-8) === dig.slice(-8)) : undefined
+  const mesmoNome = c.nome?.trim() ? clientes.find((x) => x.id !== c.id && x.nome.trim().toLowerCase() === c.nome!.trim().toLowerCase()) : undefined
+
   async function salvar() {
     if (!c.nome?.trim()) return toast('Informe o nome', 'erro')
+    if (dig.length > 0 && dig.length < 10) return toast('Coloque o DDD e o número completo', 'erro')
+    if (mesmoTel && !confirm(`${mesmoTel.nome} já está cadastrado com esse WhatsApp. Salvar mesmo assim?`)) return
     setSalvando(true)
     const dados = { nome: c.nome.trim(), telefone: c.telefone || null, aniversario: c.aniversario || null, observacoes: c.observacoes || null }
     const { error } = c.id ? await supabase.from('clientes').update(dados).eq('id', c.id) : await supabase.from('clientes').insert(dados)
@@ -151,7 +157,9 @@ function FormCliente({ valor, onClose }: { valor: Partial<Cliente> | null; onClo
       footer={<Button className="w-full" size="lg" onClick={salvar} loading={salvando}>Salvar</Button>}>
       <div className="space-y-3">
         <Field label="Nome"><input className="input" autoFocus value={c.nome || ''} onChange={(e) => setC({ ...c, nome: e.target.value })} /></Field>
+        {mesmoNome && !mesmoTel && <p className="text-xs text-amber-300 -mt-1">Já existe um cliente chamado {mesmoNome.nome}{mesmoNome.telefone ? ` (${mesmoNome.telefone})` : ''}. Confira se não é a mesma pessoa.</p>}
         <Field label="WhatsApp"><input className="input" inputMode="tel" value={c.telefone || ''} onChange={(e) => setC({ ...c, telefone: mascaraTelefone(e.target.value) })} /></Field>
+        {mesmoTel && <p className="text-xs text-amber-300 -mt-1">Esse WhatsApp já é de {mesmoTel.nome}. Para não duplicar, edite o cadastro que já existe.</p>}
         <Field label="Aniversário"><input className="input" type="date" value={c.aniversario || ''} onChange={(e) => setC({ ...c, aniversario: e.target.value })} /></Field>
         <Field label="Preferências"><textarea className="input min-h-[80px]" placeholder="Ex.: degradê na 1, não gosta de navalha" value={c.observacoes || ''} onChange={(e) => setC({ ...c, observacoes: e.target.value })} /></Field>
       </div>
