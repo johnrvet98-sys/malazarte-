@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { Plus, Package, Search, AlertTriangle, ShoppingBag } from 'lucide-react'
+import { Plus, Package, Search, AlertTriangle, ShoppingBag, MessageCircle, Copy } from 'lucide-react'
 import { supabase, erroAmigavel } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { useData } from '../hooks/useData'
@@ -59,6 +59,18 @@ export default function Estoque() {
           { value: 'baixo', label: <>Baixo {baixos > 0 && <span className="ml-1 rounded-full bg-rose-500 text-white text-[10px] px-1.5">{baixos}</span>}</> },
         ]} />
       </div>
+
+      {filtro === 'baixo' && baixos > 0 && (() => {
+        const lista = produtos.filter((p) => p.ativo && p.quantidade <= p.estoque_minimo).sort((a, b) => a.nome.localeCompare(b.nome))
+        const texto = `*Reposição Malazarte Barbearia*\n\n${lista.map((p) => `• ${p.nome} (tem ${p.quantidade}, mínimo ${p.estoque_minimo})`).join('\n')}`
+        return (
+          <div className="card p-3 mb-4 flex flex-wrap items-center gap-2">
+            <p className="text-sm text-ink-300 flex-1 min-w-[180px]">Lista de reposição com {lista.length} {lista.length === 1 ? 'produto' : 'produtos'}</p>
+            <a href={`https://wa.me/?text=${encodeURIComponent(texto)}`} target="_blank" rel="noreferrer" className="h-9 px-3 rounded-xl text-sm font-semibold bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 inline-flex items-center gap-1.5"><MessageCircle className="h-4 w-4" /> Mandar no WhatsApp</a>
+            <button onClick={() => { navigator.clipboard?.writeText(texto.replace(/\*/g, '')).then(() => toast('Lista copiada'), () => toast('Não deu para copiar', 'erro')) }} className="h-9 px-3 rounded-xl text-sm font-semibold border border-ink-600 text-ink-200 inline-flex items-center gap-1.5"><Copy className="h-4 w-4" /> Copiar</button>
+          </div>
+        )
+      })()}
 
       {produtos.length === 0 ? (
         <Vazio icon={<Package />} titulo="Estoque vazio" texto="Cadastre pomadas, cremes, óleos… Eles aparecem na hora de fechar o atendimento." acao={<Button onClick={() => setForm({ quantidade: 0, estoque_minimo: 2, ativo: true })}>Cadastrar produto</Button>} />
