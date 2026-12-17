@@ -62,15 +62,15 @@ export default function Financeiro() {
   const r = useMemo(() => {
     const lista = ags || []
     const lanc: Lanc[] = [
-      ...lista.map((a) => ({ data: new Date(a.concluido_em!), cliente: a.cliente_nome, descricao: a.servico_nome, tipo: 'Serviço' as const, forma: a.forma_pagamento || '—', valor: totalAgendamento(a) })),
+      ...lista.map((a) => ({ data: new Date(a.concluido_em!), cliente: a.cliente_nome, descricao: a.servico_nome, tipo: 'Serviço' as const, forma: a.forma_pagamento || 'Não informado', valor: totalAgendamento(a) })),
       // combos pagos (valor inteiro, na data do pagamento)
       ...pacotes.filter((p) => p.pago_em && new Date(p.pago_em) >= ini && new Date(p.pago_em) <= fim)
-        .map((p) => ({ data: new Date(p.pago_em!), cliente: p.cliente_nome, descricao: `Combo ${p.total} cortes: ${p.combo_nome}`, tipo: 'Combo' as const, forma: p.pago_forma || '—', valor: Number(p.valor) })),
+        .map((p) => ({ data: new Date(p.pago_em!), cliente: p.cliente_nome, descricao: `Combo ${p.total} cortes: ${p.combo_nome}`, tipo: 'Combo' as const, forma: p.pago_forma || 'Não informado', valor: Number(p.valor) })),
       // (antigo) cortes de combo pagos um a um
       ...pacotes.flatMap((p) => p.usos.map((u, i) => ({ p, u, i })))
         .filter(({ u }) => u.pago && new Date(u.em) >= ini && new Date(u.em) <= fim)
-        .map(({ p, u, i }) => ({ data: new Date(u.em), cliente: p.cliente_nome, descricao: `Combo ${p.combo_nome} · corte ${i + 1}/${p.total}`, tipo: 'Combo' as const, forma: u.forma || '—', valor: Number(u.valor || 0) })),
-      ...vendas.map((v) => ({ data: new Date(v.created_at), cliente: v.cliente_nome || 'Balcão', descricao: `${v.quantidade}× ${v.produto_nome}`, tipo: 'Produto' as const, forma: v.forma_pagamento || '—', valor: v.quantidade * Number(v.preco_unit) })),
+        .map(({ p, u, i }) => ({ data: new Date(u.em), cliente: p.cliente_nome, descricao: `Combo ${p.combo_nome} · corte ${i + 1}/${p.total}`, tipo: 'Combo' as const, forma: u.forma || 'Não informado', valor: Number(u.valor || 0) })),
+      ...vendas.map((v) => ({ data: new Date(v.created_at), cliente: v.cliente_nome || 'Balcão', descricao: `${v.quantidade}× ${v.produto_nome}`, tipo: 'Produto' as const, forma: v.forma_pagamento || 'Não informado', valor: v.quantidade * Number(v.preco_unit) })),
     ].sort((a, b) => b.data.getTime() - a.data.getTime())
     const servicos = lista.reduce((s, a) => s + totalAgendamento(a), 0)
     const produtos = vendas.reduce((s, v) => s + v.quantidade * Number(v.preco_unit), 0)
@@ -83,7 +83,7 @@ export default function Financeiro() {
       prod: lanc.filter((l) => l.tipo === 'Produto' && isSameDay(l.data, d)).reduce((s, l) => s + l.valor, 0),
     }))
     const formas = new Map<string, number>()
-    lanc.forEach((l) => formas.set(l.forma, (formas.get(l.forma) || 0) + l.valor))
+    lanc.filter((l) => l.valor > 0).forEach((l) => formas.set(l.forma, (formas.get(l.forma) || 0) + l.valor))
     const servMap = new Map<string, { n: number; v: number }>()
     lista.forEach((a) => a.servicos.forEach((s) => {
       const x = servMap.get(s.nome) || { n: 0, v: 0 }; servMap.set(s.nome, { n: x.n + 1, v: x.v + Number(s.preco) })
