@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Check, X, ShieldCheck, UserCheck, Crown } from 'lucide-react'
+import { Check, X, ShieldCheck, UserCheck, Crown, Copy } from 'lucide-react'
 import { supabase, erroAmigavel } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { useData } from '../hooks/useData'
@@ -16,6 +16,13 @@ export default function Equipe() {
   useEffect(() => {
     supabase.from('profiles').select('*').order('created_at').then(({ data }) => setTodos((data || []) as Profile[]))
   }, [versao])
+
+  async function copiar(p: Profile) {
+    if (!confirm(`Copiar seus serviços e combos (com preço e tempo) para ${p.nome}? Só entra o que ele ainda não tem; nada dele é apagado ou mudado.`)) return
+    const { data, error } = await supabase.rpc('copiar_servicos', { p_destino: p.id })
+    if (error) return toast(erroAmigavel(error), 'erro')
+    toast(data ? `${data} ${data === 1 ? 'serviço copiado' : 'serviços copiados'} para ${p.nome.split(' ')[0]}` : `${p.nome.split(' ')[0]} já tem todos os seus serviços`)
+  }
 
   async function mudar(p: Profile, dados: Partial<Profile>, msg: string) {
     const { error } = await supabase.from('profiles').update(dados).eq('id', p.id)
@@ -67,6 +74,11 @@ export default function Equipe() {
                   {p.id === profile?.id && <span className="text-xs text-ink-400">(você)</span>}
                 </p>
                 <p className="text-xs text-ink-400">{p.role === 'admin' ? 'Administrador' : 'Barbeiro'} · {p.hora_inicio.slice(0, 5)}–{p.hora_fim.slice(0, 5)}</p>
+                {p.id !== profile?.id && (
+                  <button onClick={() => copiar(p)} className="mt-1 text-xs text-gold-300 inline-flex items-center gap-1 hover:underline">
+                    <Copy className="h-3 w-3" /> Copiar minha tabela de serviços para {p.nome.split(' ')[0]}
+                  </button>
+                )}
               </div>
               {p.id !== profile?.id && (
                 <div className="flex gap-2 w-full sm:w-auto pl-[52px] sm:pl-0 [&>*]:flex-1 [&>*]:whitespace-nowrap sm:[&>*]:flex-none">
