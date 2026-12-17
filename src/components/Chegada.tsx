@@ -5,6 +5,7 @@ import { useData } from '../hooks/useData'
 import type { Agendamento, Cliente, ServicoItem } from '../lib/types'
 import { brl, cn, hora, mascaraTelefone, soDigitos } from '../lib/utils'
 import { Button, Sheet, useToast } from './ui'
+import { useDeSempre, BotaoDeSempre } from './DeSempre'
 
 /**
  * Ordem de chegada: o cliente chegou sem hora marcada.
@@ -19,6 +20,7 @@ export default function Chegada({ open, onClose, onCriado }: { open: boolean; on
   const [tel, setTel] = useState('')
   const [cliente, setCliente] = useState<Cliente | null>(null)
 
+  const deSempre = useDeSempre(cliente, open)
   useEffect(() => { if (open) { setSel([]); setNome(''); setTel(''); setCliente(null) } }, [open])
   const dig = soDigitos(tel)
   const sugestoes = cliente ? [] : dig.length >= 8
@@ -110,6 +112,7 @@ export default function Chegada({ open, onClose, onCriado }: { open: boolean; on
         )}
       </div>
       <p className="label">Qual trabalho vai ser feito?</p>
+      {sel.length === 0 && <div className="mb-3"><BotaoDeSempre cliente={cliente} itens={deSempre} onUsar={() => setSel(deSempre)} /></div>}
       {ativos.length === 0 ? (
         <p className="text-sm text-ink-300">Cadastre seus serviços em <b>Serviços e combos</b> primeiro.</p>
       ) : (

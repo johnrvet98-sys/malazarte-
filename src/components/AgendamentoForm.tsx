@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react'
 import { addMinutes, endOfDay, format, isSameDay, isToday, startOfDay } from 'date-fns'
-import { Search, UserPlus, Clock, Check, RotateCcw } from 'lucide-react'
+import { Search, UserPlus, Clock, Check } from 'lucide-react'
 import { supabase, erroAmigavel } from '../lib/supabase'
 import { useAuth } from '../hooks/useAuth'
 import { useData } from '../hooks/useData'
 import type { Agendamento, Cliente, ServicoItem } from '../lib/types'
+import { useDeSempre, BotaoDeSempre } from './DeSempre'
 import { brl, cn, mascaraTelefone, minutosDe } from '../lib/utils'
 import { Button, Field, Sheet, useToast } from './ui'
 
@@ -94,21 +95,7 @@ export default function AgendamentoForm({ opts, onClose }: { opts: NovoOpts | nu
     ? clientes.filter((c) => c.nome.toLowerCase().includes(busca.toLowerCase()) || (c.telefone || '').includes(busca))
     : clientes.slice(0, 6)
 
-  // "o de sempre": serviços do último atendimento do cliente, com preço e tempo de hoje
-  const [deSempre, setDeSempre] = useState<ServicoItem[]>([])
-  useEffect(() => {
-    setDeSempre([])
-    if (!opts || ed || !cliente || !profile) return
-    supabase.from('agendamentos').select('servicos').eq('barbeiro_id', profile.id).eq('cliente_id', cliente.id)
-      .eq('status', 'concluido').is('pacote_id', null).order('concluido_em', { ascending: false }).limit(1)
-      .then(({ data }) => {
-        const ult = ((data?.[0]?.servicos || []) as ServicoItem[])
-        const atuais = ult.map((x) => servicos.find((s) => s.ativo && (s.id === x.id || s.nome.toLowerCase() === x.nome.toLowerCase())))
-          .filter((s): s is NonNullable<typeof s> => !!s)
-          .map((s) => ({ id: s.id, nome: s.nome, preco: Number(s.preco), duracao_min: s.duracao_min }))
-        setDeSempre(atuais.length === ult.length ? atuais : [])
-      })
-  }, [cliente?.id, opts]) // eslint-disable-line
+  const deSempre = useDeSempre(cliente, !!opts && !ed)
 
   const toggleServ = (s: ServicoItem) =>
     setSel((l) => (l.some((x) => x.id === s.id) ? l.filter((x) => x.id !== s.id) : [...l, s]))
@@ -208,16 +195,7 @@ export default function AgendamentoForm({ opts, onClose }: { opts: NovoOpts | nu
 
         {/* Serviços e combos */}
         <section className="space-y-3">
-          {deSempre.length > 0 && sel.length === 0 && (
-            <button onClick={() => setSel(deSempre)} className="w-full flex items-center gap-3 rounded-2xl border border-gold-500/50 bg-gold-500/10 px-4 py-3 text-left hover:bg-gold-500/15">
-              <RotateCcw className="h-5 w-5 text-gold-400 shrink-0" />
-              <span className="flex-1 min-w-0">
-                <span className="block text-xs text-gold-300">O de sempre de {cliente?.nome.split(' ')[0]}</span>
-                <span className="block font-semibold truncate">{deSempre.map((x) => x.nome).join(' + ')}</span>
-              </span>
-              <span className="text-sm text-ink-300 tabular-nums shrink-0">{brl(deSempre.reduce((t, x) => t + x.preco, 0))}</span>
-            </button>
-          )}
+          {sel.length === 0 && <BotaoDeSempre cliente={cliente} itens={deSempre} onUsar={() => setSel(deSempre)} />}
           {ativos.length === 0 ? (
             <>
               <span className="label">Serviços</span>
