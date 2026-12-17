@@ -344,8 +344,10 @@ function Grade({ dia, meus, equipeAg, agora, onOutro, onDesbloquear }: {
                   onClick={(e) => clicarColuna(e, b.id)}
                 >
                   {ehFolga(b, dia) && (
-                    <div className="absolute inset-0 bg-black/50 z-[1] pointer-events-none flex justify-center pt-6">
-                      <span className="text-[11px] font-semibold text-ink-300 bg-ink-850/90 rounded-full px-2 py-0.5 h-fit">Folga</span>
+                    <div className="absolute inset-0 bg-black/50 z-[1] pointer-events-none">
+                      <div className="sticky top-16 flex justify-center pt-2">
+                        <span className="text-[11px] font-semibold text-ink-300 bg-ink-850/90 rounded-full px-2 py-0.5">Folga</span>
+                      </div>
                     </div>
                   )}
                   {/* fora do expediente */}
@@ -473,6 +475,7 @@ function Calendario({ dia, onDia }: { dia: Date; onDia: (d: Date) => void }) {
                   : isToday(d) ? 'border-gold-500/60 bg-ink-800'
                     : info ? 'border-ink-600 bg-ink-800 hover:border-gold-500/40' : 'border-transparent hover:bg-ink-800',
                 fora && !sel && 'opacity-35',
+                !sel && !info && ehFolga(profile, d) && 'text-ink-500 bg-[repeating-linear-gradient(135deg,transparent_0_6px,#ffffff08_6px_12px)]',
               )}
             >
               <span className={cn('font-display text-base sm:text-lg font-bold leading-none', !sel && isToday(d) && 'text-gold-300')}>{format(d, 'd')}</span>
@@ -481,7 +484,7 @@ function Calendario({ dia, onDia }: { dia: Date; onDia: (d: Date) => void }) {
                   sel ? 'bg-ink-950/15 text-ink-950' : 'bg-gold-500/15 text-gold-300')}>
                   {info.n}
                 </span>
-              ) : <span className="h-[14px]" />}
+              ) : ehFolga(profile, d) ? <span className={cn('text-[9px] uppercase tracking-wide leading-none', sel ? 'text-ink-950/70' : 'text-ink-500')}>folga</span> : <span className="h-[14px]" />}
             </button>
           )
         })}
