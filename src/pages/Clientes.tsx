@@ -222,6 +222,8 @@ function FichaCliente({ cliente, onClose, onEditar }: { cliente: Cliente | null;
   const feitos = (ags || []).filter((a) => a.status === 'concluido')
   const gasto = feitos.reduce((s, a) => s + totalAgendamento(a), 0) + vendas.reduce((s, v) => s + v.quantidade * Number(v.preco_unit), 0)
   const ultima = feitos[0]?.concluido_em
+  const proximo = (ags || []).filter((x) => (x.status === 'agendado' || x.status === 'confirmado') && new Date(x.fim) > new Date())
+    .sort((x, y) => x.inicio.localeCompare(y.inicio))[0]
   const wa = waLink(cliente.telefone, `Olá ${cliente.nome.split(' ')[0]}! Aqui é da Malazarte Barbearia 💈`)
 
   async function apagar() {
@@ -247,6 +249,12 @@ function FichaCliente({ cliente, onClose, onEditar }: { cliente: Cliente | null;
             </p>
           ) : null
         })()}
+        {proximo ? (
+          <button onClick={() => { onClose(); acoes.abrir(proximo) }} className="w-full flex items-center gap-3 rounded-xl border border-sky-500/30 bg-sky-500/10 px-3 py-2.5 text-left">
+            <CalendarPlus className="h-4 w-4 text-sky-300 shrink-0" />
+            <span className="flex-1 text-sm"><span className="text-sky-200">Próximo horário:</span> <b className="first-letter:uppercase">{fmt(proximo.inicio, "EEEE, dd/MM 'às' HH:mm")}</b> <span className="text-ink-400">· {proximo.servico_nome}</span></span>
+          </button>
+        ) : feitos.length > 0 && <p className="text-xs text-ink-400">Sem próximo horário marcado.</p>}
         {cliente.observacoes && <p className="text-sm text-ink-300 italic">“{cliente.observacoes}”</p>}
 
         <div className="grid grid-cols-2 gap-2">
