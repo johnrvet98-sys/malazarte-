@@ -13,7 +13,7 @@ import { useWhatsApp } from '../hooks/useWhatsApp'
 import CombosAtivos from '../components/CombosAtivos'
 import MetaDoMes from '../components/MetaDoMes'
 import type { Agendamento, Pacote, VendaProduto } from '../lib/types'
-import { ABERTOS, brl, cn, duracaoTexto, emAberto, fmt, hora, minutosEntre, saudacao, STATUS, totalAgendamento } from '../lib/utils'
+import { ABERTOS, waLink, brl, cn, duracaoTexto, emAberto, fmt, hora, minutosEntre, saudacao, STATUS, totalAgendamento } from '../lib/utils'
 import { Button, Carregando, Sheet } from '../components/ui'
 
 export default function Inicio() {
@@ -376,9 +376,18 @@ export default function Inicio() {
           {aniversariantes.length > 0 && (
             <div className="card p-4">
               <p className="text-sm font-semibold flex items-center gap-2 mb-2"><Cake className="h-4 w-4 text-gold-400" /> Aniversários da semana</p>
-              {aniversariantes.map((c) => (
-                <p key={c.id} className="text-sm">{c.nome} <span className="text-ink-400">· {c.aniversario!.slice(8, 10)}/{c.aniversario!.slice(5, 7)}</span></p>
-              ))}
+              <div className="space-y-1.5">
+                {aniversariantes.map((c) => {
+                  const ehHoje = c.aniversario!.slice(5) === fmt(new Date(), 'MM-dd')
+                  const link = waLink(c.telefone, `Feliz aniversário, ${c.nome.split(' ')[0]}! 🎉 A equipe da Malazarte Barbearia te deseja um dia incrível. Que tal comemorar com um visual novo? Me chama que eu reservo seu horário 💈`)
+                  return (
+                    <div key={c.id} className="flex items-center gap-2">
+                      <p className="text-sm flex-1 min-w-0 truncate">{c.nome} <span className={ehHoje ? 'text-gold-300 font-semibold' : 'text-ink-400'}>· {ehHoje ? 'hoje!' : `${c.aniversario!.slice(8, 10)}/${c.aniversario!.slice(5, 7)}`}</span></p>
+                      {link && <a href={link} target="_blank" rel="noreferrer" className="shrink-0 text-xs font-semibold text-emerald-300 border border-emerald-500/30 bg-emerald-500/10 rounded-lg px-2 py-1 inline-flex items-center gap-1"><MessageCircle className="h-3.5 w-3.5" /> Parabéns</a>}
+                    </div>
+                  )
+                })}
+              </div>
             </div>
           )}
           {baixos.length > 0 && (
