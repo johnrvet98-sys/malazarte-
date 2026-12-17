@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, type ReactNode } from 'react'
-import { MessageCircle, Pencil, Receipt, UserX, XCircle, CheckCheck, RotateCcw, Clock, BellRing, Play, Timer } from 'lucide-react'
+import { MessageCircle, Pencil, Receipt, UserX, XCircle, CheckCheck, RotateCcw, Clock, BellRing, Play, Timer, CalendarPlus } from 'lucide-react'
 import { supabase, erroAmigavel } from '../lib/supabase'
 import { useData } from '../hooks/useData'
 import { useWhatsApp } from '../hooks/useWhatsApp'
@@ -59,6 +59,7 @@ export function AcoesProvider({ children }: { children: ReactNode }) {
         onEditar={(a) => { setDetalhe(null); setNovoOpts({ editar: a }) }}
         onFechar={(a) => { setDetalhe(null); setComanda(a) }}
         onComecar={async (a) => { setDetalhe(null); await acoes.comecar(a) }}
+        onProximo={(c, inicio) => { setDetalhe(null); setNovoOpts({ cliente: c, inicio }) }}
       />
       <Chegada open={chegada} onClose={() => setChegada(false)} />
       <ComboVenda opts={combo} onClose={() => setCombo(null)} />
@@ -67,9 +68,9 @@ export function AcoesProvider({ children }: { children: ReactNode }) {
   )
 }
 
-function Detalhe({ ag, onClose, onEditar, onFechar, onComecar }: {
+function Detalhe({ ag, onClose, onEditar, onFechar, onComecar, onProximo }: {
   ag: Agendamento | null; onClose: () => void; onEditar: (a: Agendamento) => void; onFechar: (a: Agendamento) => void
-  onComecar: (a: Agendamento) => void
+  onComecar: (a: Agendamento) => void; onProximo: (c: Cliente, inicio: Date) => void
 }) {
   const { clientes, atualizar } = useData()
   const toast = useToast()
@@ -158,6 +159,17 @@ function Detalhe({ ag, onClose, onEditar, onFechar, onComecar }: {
           {marcado && <Button variant="outline" onClick={() => onEditar(ag)}><Pencil className="h-4 w-4" /> Editar</Button>}
           {marcado && <Button variant="danger" onClick={() => mudar('faltou')} loading={ocupado}><UserX className="h-4 w-4" /> Faltou</Button>}
           {aberto && <Button variant="danger" className={cn(chegou && 'col-span-2')} onClick={() => mudar('cancelado')} loading={ocupado}><XCircle className="h-4 w-4" /> {chegou ? 'Desistiu / foi embora' : 'Cancelar'}</Button>}
+          {ag.status === 'concluido' && cli && !ag.pacote_id && (
+            <div className="col-span-2 rounded-xl border border-gold-500/30 bg-gold-500/5 p-3">
+              <p className="text-sm font-medium flex items-center gap-1.5"><CalendarPlus className="h-4 w-4 text-gold-400" /> Já deixar o próximo marcado?</p>
+              <div className="flex gap-2 mt-2">
+                {[2, 3, 4].map((sem) => {
+                  const d = new Date(ag.inicio); d.setDate(d.getDate() + sem * 7)
+                  return <button key={sem} onClick={() => onProximo(cli, d)} className="flex-1 rounded-xl border border-ink-600 bg-ink-800 py-2 text-center hover:border-gold-500/60"><span className="block text-sm font-semibold">{sem} sem.</span><span className="block text-[11px] text-ink-400">{fmt(d, 'EEE dd/MM')}</span></button>
+                })}
+              </div>
+            </div>
+          )}
           {ag.status === 'concluido' && (
             <Button variant="outline" className="col-span-2" onClick={reabrir} loading={ocupado}><RotateCcw className="h-4 w-4" /> Reabrir atendimento</Button>
           )}
