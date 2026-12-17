@@ -27,6 +27,11 @@ export default function Clientes() {
   const [busca, setBusca] = useState('')
   const [filtro, setFiltro] = useState<'todos' | 'sumidos'>('todos')
   const [ultimas, setUltimas] = useState<Map<string, string>>(new Map())
+  const [visitas, setVisitas] = useState<Map<string, number>>(new Map())
+  const [ordem, setOrdem] = useState<'nome' | 'recentes' | 'frequentes'>(() => {
+    try { return (localStorage.getItem('clientes-ordem') as 'nome' | 'recentes' | 'frequentes') || 'nome' } catch { return 'nome' }
+  })
+  useEffect(() => { try { localStorage.setItem('clientes-ordem', ordem) } catch { /* ok */ } }, [ordem])
 
   // última visita concluída de cada cliente
   useEffect(() => {
@@ -34,9 +39,12 @@ export default function Clientes() {
     supabase.from('agendamentos').select('cliente_id, concluido_em').eq('barbeiro_id', profile.id).eq('status', 'concluido')
       .not('cliente_id', 'is', null).order('concluido_em', { ascending: false }).limit(5000)
       .then(({ data }) => {
-        const m = new Map<string, string>()
-        for (const a of (data || []) as { cliente_id: string; concluido_em: string | null }[]) if (a.concluido_em && !m.has(a.cliente_id)) m.set(a.cliente_id, a.concluido_em)
-        setUltimas(m)
+        const m = new Map<string, string>(), n = new Map<string, number>()
+        for (const a of (data || []) as { cliente_id: string; concluido_em: string | null }[]) {
+          if (a.concluido_em && !m.has(a.cliente_id)) m.set(a.cliente_id, a.concluido_em)
+          n.set(a.cliente_id, (n.get(a.cliente_id) || 0) + 1)
+        }
+        setUltimas(m); setVisitas(n)
       })
   }, [profile, versao])
 
@@ -48,15 +56,20 @@ export default function Clientes() {
 
   const lista = useMemo(() => {
     const b = busca.toLowerCase()
-    return (filtro === 'sumidos' ? sumidos : clientes).filter((c) => !b || c.nome.toLowerCase().includes(b) || (c.telefone || '').includes(b))
-  }, [clientes, sumidos, filtro, busca])
+    const l = (filtro === 'sumidos' ? sumidos : clientes).filter((c) => !b || c.nome.toLowerCase().includes(b) || (c.telefone || '').includes(b))
+    if (filtro === 'sumidos' || ordem === 'nome') return l
+    return [...l].sort((x, y) => ordem === 'frequentes'
+      ? (visitas.get(y.id) || 0) - (visitas.get(x.id) || 0) || x.nome.localeCompare(y.nome)
+      : (ultimas.get(y.id) || '').localeCompare(ultimas.get(x.id) || '') || x.nome.localeCompare(y.nome))
+  }, [clientes, sumidos, filtro, busca, ordem, visitas, ultimas])
 
   // agrupa por letra
   const grupos = useMemo(() => {
     const m = new Map<string, Cliente[]>()
+    if (ordem !== 'nome') return [[ordem === 'frequentes' ? 'Mais frequentes' : 'Vieram por último', lista]] as [string, Cliente[]][]
     for (const c of lista) { const l = c.nome[0]?.toUpperCase() || '#'; m.set(l, [...(m.get(l) || []), c]) }
     return [...m.entries()]
-  }, [lista])
+  }, [lista, ordem])
 
   function exportar() {
     baixarCSV(`malazarte-clientes-${fmt(new Date(), 'yyyy-MM-dd')}.csv`, [
@@ -81,12 +94,20 @@ export default function Clientes() {
         <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-ink-400" />
         <input className="input pl-10" placeholder="Buscar por nome ou telefone" value={busca} onChange={(e) => setBusca(e.target.value)} />
       </div>
-      <div className="mb-4">
+      <div className="mb-4 flex flex-wrap items-center gap-2">
         <Segmented value={filtro} onChange={setFiltro} options={[
           { value: 'todos', label: 'Todos' },
           { value: 'sumidos', label: <>Sumidos {sumidos.length > 0 && <span className="grid place-items-center h-5 min-w-5 px-1 rounded-full bg-gold-500/20 text-gold-300 text-[11px] font-bold">{sumidos.length}</span>}</> },
         ]} />
-        {filtro === 'sumidos' && <p className="text-xs text-ink-400 mt-2">Clientes que não vêm há {DIAS_SUMIDO} dias ou mais. Chame no WhatsApp para voltar.</p>}
+        {filtro === 'todos' && (
+          <select aria-label="Ordenar clientes" value={ordem} onChange={(e) => setOrdem(e.target.value as typeof ordem)}
+            className="h-10 rounded-xl bg-ink-800 border border-ink-700 px-2 text-sm text-ink-200">
+            <option value="nome">A–Z</option>
+            <option value="recentes">Recentes</option>
+            <option value="frequentes">Frequentes</option>
+          </select>
+        )}
+        {filtro === 'sumidos' && <p className="w-full text-xs text-ink-400">Clientes que não vêm há {DIAS_SUMIDO} dias ou mais. Chame no WhatsApp para voltar.</p>}
       </div>
 
       {filtro === 'sumidos' ? (
@@ -126,7 +147,7 @@ export default function Clientes() {
                     <Avatar nome={c.nome} cor="#2a2a2a" />
                     <div className="flex-1 min-w-0">
                       <p className="font-medium truncate">{c.nome}</p>
-                      <p className="text-xs text-ink-400">{c.telefone || 'sem telefone'}{ultimas.has(c.id) && <> · última vez {quando(ultimas.get(c.id))}</>}</p>
+                      <p className="text-xs text-ink-400">{c.telefone || 'sem telefone'}{ultimas.has(c.id) && <> · última vez {quando(ultimas.get(c.id))}{ordem === 'frequentes' && ` · ${visitas.get(c.id)} ${visitas.get(c.id) === 1 ? 'visita' : 'visitas'}`}</>}</p>
                     </div>
                   </button>
                 ))}
