@@ -15,6 +15,10 @@ export const SITE = {
   // Horário de funcionamento ainda não informado. Enquanto for null,
   // o site manda o cliente ver os horários livres na agenda.
   horarios: null as null | { dias: string; horas: string }[],
+  // Perfil da barbearia no Google (avaliações reais).
+  googleUrl: 'https://share.google/zcTIUyTMtCp0gUAZO',
+  // Avaliações reais copiadas do Google, com o primeiro nome do cliente. Vazio = bloco não aparece.
+  depoimentos: [] as { nome: string; texto: string; estrelas: number; quando?: string }[],
   // Nota real do Google. Enquanto for null, o bloco não mostra número nenhum.
   avaliacao: null as null | { nota: string; total: number },
   // Barbeiros que aparecem no site, na ordem. Quem já tem conta no sistema (mesmo primeiro nome)

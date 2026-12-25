@@ -1,4 +1,5 @@
-import { useRef } from 'react'
+import { useEffect, useRef } from 'react'
+import { gsap, reduz } from '../lib/motion'
 import { ArrowUpRight, Crown } from 'lucide-react'
 import { useVitrine, combos, brl, preco } from '../lib/dados'
 import { COMBOS_RESERVA, COMBO_REGRA } from '../config/servicos'
@@ -10,6 +11,27 @@ export default function Plans() {
   const { vitrine } = useVitrine()
   const lista = vitrine ? combos(vitrine.servicos) : COMBOS_RESERVA
   useReveal(raiz, [lista.length])
+
+  // cartões em leque com perspectiva: o do meio sobe, os lados giram, como na referência
+  useEffect(() => {
+    if (reduz()) return
+    const ctx = gsap.context(() => {
+      const cards = gsap.utils.toArray<HTMLElement>('.pl-card')
+      const mid = (cards.length - 1) / 2
+      if (window.innerWidth < 768) {
+        cards.forEach(c => gsap.fromTo(c, { y: 90, scale: 0.9, rotateX: 18 }, { y: 0, scale: 1, rotateX: 0, ease: 'none', scrollTrigger: { trigger: c, start: 'top bottom', end: 'top 65%', scrub: 0.6 } }))
+        return
+      }
+      cards.forEach((c, i) => {
+        const d = i - mid
+        gsap.fromTo(c, { xPercent: -d * 104, y: 140, rotateY: 0, rotateZ: 0, scale: 0.86 }, {
+          xPercent: 0, y: d === 0 ? -26 : 10, rotateY: -d * 14, rotateZ: d * 2, scale: 1, ease: 'none',
+          scrollTrigger: { trigger: '.pl-grid', start: 'top 95%', end: 'top 35%', scrub: 0.8 },
+        })
+      })
+    }, raiz)
+    return () => ctx.revert()
+  }, [lista.length])
 
   return (
     <section id="planos" ref={raiz} className="bg-paper text-noir py-24 md:py-36 overflow-hidden">
@@ -27,12 +49,12 @@ export default function Plans() {
           </p>
         </div>
 
-        <div className="mt-14 md:mt-20 grid md:grid-cols-3 gap-4 md:gap-5" data-rv-group>
+        <div className="pl-grid mt-14 md:mt-24 grid md:grid-cols-3 gap-4 md:gap-5 [perspective:1400px]">
           {lista.map((c, i) => {
-            const escuro = i === lista.length - 1
+            const escuro = i === Math.floor(lista.length / 2)
             return (
-              <article data-rv key={c.nome}
-                className={`relative rounded-[26px] p-7 md:p-8 flex flex-col md:min-h-[420px] overflow-hidden border ${escuro ? 'bg-noir text-paper border-transparent' : 'bg-white/60 border-noir/10'}`}>
+              <article key={c.nome} style={{ transformStyle: 'preserve-3d', zIndex: i === Math.floor(lista.length / 2) ? 2 : 1 }}
+                className={`pl-card relative rounded-[26px] p-7 md:p-8 flex flex-col md:min-h-[420px] overflow-hidden border ${escuro ? 'bg-noir text-paper border-transparent' : 'bg-white/60 border-noir/10'}`}>
                 {escuro && <div className="absolute -right-20 -top-20 w-72 h-72 rounded-full opacity-25 blur-3xl metal-bg" aria-hidden />}
                 <div className="relative flex items-center justify-between">
                   <span className={`text-[12px] font-semibold tabular-nums ${escuro ? 'text-gold' : 'num-gold'}`}>{String(i + 1).padStart(2, '0')}</span>
