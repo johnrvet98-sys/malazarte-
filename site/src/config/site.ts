@@ -18,9 +18,13 @@ export const SITE = {
   // Perfil da barbearia no Google (avaliações reais).
   googleUrl: 'https://share.google/zcTIUyTMtCp0gUAZO',
   // Avaliações reais copiadas do Google, com o primeiro nome do cliente. Vazio = bloco não aparece.
-  depoimentos: [] as { nome: string; texto: string; estrelas: number; quando?: string }[],
+  depoimentos: [
+    { nome: 'Rubi B.', estrelas: 5, texto: 'Barbearia diferenciada! Além do serviço ser muito bem feito, o atendimento é daqueles que fazem a diferença.' },
+    { nome: 'Josué G.', estrelas: 5, texto: 'Lugar sensacional! Os caras são gente boa demais, atendem super bem e o corte fica do jeito que a gente pede.' },
+    { nome: 'Ronan A.', estrelas: 5, texto: 'Experiência muito boa! A Malazarte tem um ambiente super agradável, atendimento de qualidade e uma equipe que realmente…' },
+  ] as { nome: string; texto: string; estrelas: number; quando?: string }[],
   // Nota real do Google. Enquanto for null, o bloco não mostra número nenhum.
-  avaliacao: null as null | { nota: string; total: number },
+  avaliacao: { nota: '5,0', total: 5 } as null | { nota: string; total: number },
   // Barbeiros que aparecem no site, na ordem. Quem já tem conta no sistema (mesmo primeiro nome)
   // usa a agenda real; quem ainda não tem recebe o pedido pelo WhatsApp com o período preferido.
   barbeiros: [

@@ -55,3 +55,11 @@ img { user-select: none; -webkit-user-drag: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; animation-iteration-count: 1 !important; transition-duration: .01ms !important; scroll-behavior: auto !important; }
 }
+
+/* leque de avaliações: cartões maiores para o texto ser legível */
+.mz-fan .cf-root .cf-fan { height: 27rem; }
+.mz-fan .cf-root .cf-card { width: 14rem; height: 24.5rem; border-radius: 1.6rem; }
+@media (max-width: 479.98px) {
+  .mz-fan .cf-root .cf-fan { height: 25rem; }
+  .mz-fan .cf-root .cf-card { width: 12.5rem; height: 21.9rem; }
+}
