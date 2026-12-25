@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react'
 import { gsap, reduz } from '../lib/motion'
 import ChairSequence, { ChairHandle } from './ChairSequence'
+import GoldDust from './GoldDust'
 
 const FRASES = ['Uma cadeira.', 'Uma experiência.', 'Seu estilo.']
 
@@ -21,6 +22,7 @@ export default function ChairExperience() {
       })
       tl.fromTo('.cx-chair', { yPercent: 38, scale: 0.78 }, { yPercent: 0, scale: 1, duration: 1 }, 0)
         .fromTo('.cx-glow', { opacity: 0, scale: 0.6 }, { opacity: 1, scale: 1.15, duration: 0.7 }, 0)
+        .fromTo('.cx-beam', { opacity: 0 }, { opacity: 1, duration: 0.35 }, 0.05)
       FRASES.forEach((_, i) => {
         tl.fromTo(`.cx-f${i}`, { yPercent: 110, opacity: 0 }, { yPercent: 0, opacity: 1, duration: 0.14, ease: 'power2.out' }, 0.08 + i * 0.24)
       })
@@ -33,7 +35,13 @@ export default function ChairExperience() {
   return (
     <section id="experiencia" ref={raiz} className="relative bg-noir text-paper h-[260vh] md:h-[300vh]" aria-label="Uma cadeira. Uma experiência. Seu estilo.">
       <div className="sticky top-0 h-[100svh] overflow-hidden grain">
-        <div className="cx-glow absolute left-1/2 top-[58%] -translate-x-1/2 -translate-y-1/2 w-[120vw] md:w-[70vw] aspect-square rounded-full pointer-events-none"
+        {/* feixe de luz de cima */}
+        <div className="cx-beam absolute right-[-10%] md:right-[6vw] top-0 w-[120vw] md:w-[52vw] h-full pointer-events-none"
+          style={{ background: 'conic-gradient(from 180deg at 50% -8%, transparent 160deg, rgba(255,226,140,.10) 172deg, rgba(255,236,170,.16) 180deg, rgba(255,226,140,.10) 188deg, transparent 200deg)' }} />
+        <GoldDust className="absolute right-0 md:right-[6vw] top-0 w-full md:w-[52vw] h-full" />
+        <div className="absolute inset-x-0 bottom-0 h-[22%] bg-gradient-to-t from-black via-black/60 to-transparent z-[1] pointer-events-none" />
+        <div className="absolute left-1/2 md:left-auto md:right-[16vw] bottom-[7%] md:bottom-[8%] w-[70vw] md:w-[34vw] h-px metal-bg opacity-50 blur-[1px] z-[1] -translate-x-1/2 md:translate-x-0" aria-hidden />
+        <div className="cx-glow absolute left-1/2 md:left-auto md:right-[8vw] top-[58%] -translate-x-1/2 md:translate-x-0 -translate-y-1/2 w-[120vw] md:w-[70vw] aspect-square rounded-full pointer-events-none"
           style={{ background: 'radial-gradient(closest-side, rgba(212,160,23,.24), rgba(212,160,23,.07) 45%, transparent 72%)' }} />
 
         <div className="wrap relative h-full grid12 content-between pt-[96px] md:pt-[120px] pb-8 md:pb-12">
@@ -55,8 +63,8 @@ export default function ChairExperience() {
           </div>
         </div>
 
-        <div className="absolute inset-x-0 bottom-0 top-[30%] md:top-[18%] flex justify-center md:justify-end md:pr-[3vw] pointer-events-none">
-          <ChairSequence ref={cad} inicial={0} className="cx-chair h-full w-auto max-w-[118vw] aspect-square object-contain origin-bottom drop-shadow-[0_40px_60px_rgba(0,0,0,.6)]" />
+        <div className="absolute inset-x-0 bottom-[7%] md:bottom-[8%] top-[30%] md:top-[14%] flex justify-center md:justify-end md:pr-[3vw] pointer-events-none">
+          <ChairSequence ref={cad} inicial={0} className="cx-chair h-full w-auto max-w-[118vw] aspect-square object-contain origin-bottom [-webkit-box-reflect:below_-2%_linear-gradient(transparent_72%,rgba(255,255,255,.16))]" />
         </div>
       </div>
     </section>

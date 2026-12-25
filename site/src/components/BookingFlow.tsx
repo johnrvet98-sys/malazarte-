@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'motion/react'
 import { X, ArrowLeft, ArrowUpRight, Check, Clock, Loader2, CalendarX } from 'lucide-react'
-import { useVitrine, horariosLivres, brl, Servico } from '../lib/dados'
+import { useSite, horariosLivres, brl, Servico } from '../lib/dados'
 import { ouvirAgenda } from '../lib/agendar'
 import { pararScroll } from '../lib/motion'
 import { SITE, waUrl } from '../config/site'
 
 const PASSOS = ['Serviço', 'Barbeiro', 'Data', 'Horário', 'Seus dados', 'Confirmar']
+const PERIODOS = ['Manhã', 'Tarde', 'Noite']
 const SEMANA = ['dom', 'seg', 'ter', 'qua', 'qui', 'sex', 'sáb']
 const MESES = ['jan', 'fev', 'mar', 'abr', 'mai', 'jun', 'jul', 'ago', 'set', 'out', 'nov', 'dez']
 
@@ -27,7 +28,8 @@ const guardar = (k: string, v: string) => { try { localStorage.setItem(k, v) } c
 const ler = (k: string) => { try { return localStorage.getItem(k) || '' } catch { return '' } }
 
 export default function BookingFlow() {
-  const { vitrine, erro } = useVitrine()
+  const { site: vitrine } = useSite()
+  const erro = false
   const [aberto, setAberto] = useState(false)
   const [passo, setPasso] = useState(0)
   const [servNome, setServNome] = useState<string | null>(null)
@@ -94,7 +96,7 @@ export default function BookingFlow() {
 
   // buscar horários livres
   useEffect(() => {
-    if (!data || !barb || !serv) return
+    if (!data || !barb || !serv || !barb.agenda) return
     let vivo = true
     setCarregando(true); setFalha(false); setLivres(null)
     horariosLivres(barb.id, iso(data), serv.duracao_min)
@@ -130,7 +132,7 @@ export default function BookingFlow() {
     setAviso('')
     // abre a aba já no toque (evita bloqueio de pop-up) e só depois confere a agenda
     const aba = window.open('about:blank', '_blank')
-    try {
+    if (barb.agenda) try {
       const ainda = await horariosLivres(barb.id, iso(data), serv.duracao_min)
       if (!ainda.includes(hora)) { aba?.close(); setAviso('Esse horário acabou de ser ocupado. Escolha outro, por favor.'); setLivres(ainda); setHora(null); setPasso(3); return }
     } catch { /* sem internet: segue, a equipe confirma */ }
@@ -141,7 +143,7 @@ export default function BookingFlow() {
       `Serviço: ${serv.nome} (${brl(serv.preco)})`,
       `Barbeiro: ${barb.nome}`,
       `Dia: ${rotuloData(data)}`,
-      `Horário: ${hora}`,
+      barb.agenda ? `Horário: ${hora}` : `Período preferido: ${hora} (o barbeiro confirma o horário)`,
       ``,
       `Nome: ${nome.trim()}`,
       `Telefone: ${tel}`,
@@ -216,11 +218,11 @@ export default function BookingFlow() {
                         {opcoesBarb.map(({ b, s }) => (
                           <li key={b.id}>
                             <Opcao ativo={barbId === b.id} onClick={() => { setBarbId(b.id); setData(null); setHora(null); setPasso(2) }}
-                              titulo={b.nome} sub={`${s.duracao_min} min · das ${b.hora_inicio} às ${b.hora_fim}`} direita={brl(s.preco)}
+                              titulo={b.nome} sub={b.agenda ? `${s.duracao_min} min · agenda online` : 'horário combinado pelo WhatsApp'} direita={brl(s.preco)}
                               icone={<span className="w-11 h-11 rounded-full grid place-items-center text-[18px] font-bold text-transparent [-webkit-text-stroke:1px_#D4A017] border border-white/10">{b.nome[0]}</span>} />
                           </li>
                         ))}
-                        {opcoesBarb.length === 0 && <p className="text-paper/60">Nenhum barbeiro com esse serviço na agenda agora.</p>}
+                        {opcoesBarb.length === 0 && <p className="text-paper/60">Nenhum barbeiro com esse serviço agora.</p>}
                       </ul>
                     ) : passo === 2 ? (
                       <div>
@@ -243,7 +245,18 @@ export default function BookingFlow() {
                       </div>
                     ) : passo === 3 ? (
                       <div>
-                        <p className="text-[14px] text-paper/55 mb-4">{data && rotuloData(data)} · {barb?.nome} · {serv?.duracao_min} min</p>
+                        <p className="text-[14px] text-paper/55 mb-4">{data && rotuloData(data)} · {barb?.nome}{serv?.duracao_min ? ` · ${serv.duracao_min} min` : ''}</p>
+                        {barb && !barb.agenda && (
+                          <div>
+                            <p className="mb-5 text-[15px] leading-[1.55] text-paper/70">{barb.nome} confirma o horário exato pelo WhatsApp. Escolha o período que fica melhor para você.</p>
+                            <div className="grid grid-cols-3 gap-2">
+                              {PERIODOS.map(h => (
+                                <button key={h} onClick={() => { setHora(h); setPasso(4) }}
+                                  className={`rounded-xl border min-h-[56px] text-[17px] font-semibold tracking-[-0.02em] transition-colors ${hora === h ? 'metal-bg text-noir border-transparent' : 'border-white/12 hover:border-gold/60'}`}>{h}</button>
+                              ))}
+                            </div>
+                          </div>
+                        )}
                         {aviso && <p className="mb-4 rounded-xl border border-gold/40 bg-gold/10 px-4 py-3 text-[14px] text-gold-pale">{aviso}</p>}
                         {carregando && <div className="grid place-items-center py-16 text-mute"><Loader2 className="animate-spin" /><span className="mt-3 text-[13px]">Conferindo a agenda…</span></div>}
                         {falha && <p className="text-paper/65">Não deu para conferir a agenda agora. Tente de novo em instantes.</p>}
@@ -326,7 +339,7 @@ function Resumo({ serv, barb, data, hora, nome, tel }: { serv: Servico | null; b
     ['Serviço', serv ? `${serv.nome} · ${brl(serv.preco)}` : ''],
     ['Barbeiro', barb ?? ''],
     ['Dia', data ? rotuloData(data) : ''],
-    ['Horário', hora ? `${hora} · ${serv?.duracao_min} min` : ''],
+    [serv?.duracao_min ? 'Horário' : 'Período', hora ? `${hora}${serv?.duracao_min ? ` · ${serv.duracao_min} min` : ''}` : ''],
     ...(nome ? [['Nome', nome]] : []),
     ...(tel ? [['WhatsApp', tel]] : []),
   ]

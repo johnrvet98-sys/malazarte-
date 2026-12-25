@@ -17,8 +17,12 @@ export const SITE = {
   horarios: null as null | { dias: string; horas: string }[],
   // Nota real do Google. Enquanto for null, o bloco não mostra número nenhum.
   avaliacao: null as null | { nota: string; total: number },
-  // Foto de cada barbeiro (pelo id do sistema). Sem foto, aparece a inicial.
-  fotosBarbeiros: {} as Record<string, string>,
+  // Barbeiros que aparecem no site, na ordem. Quem já tem conta no sistema (mesmo primeiro nome)
+  // usa a agenda real; quem ainda não tem recebe o pedido pelo WhatsApp com o período preferido.
+  barbeiros: [
+    { nome: 'Gladson', foto: null as string | null },
+    { nome: 'Gabriel', foto: null as string | null },
+  ],
   // Fotos reais de cortes para a galeria.
   galeria: [] as { src: string; alt: string }[],
   // Produtos reais usados ou vendidos na barbearia.

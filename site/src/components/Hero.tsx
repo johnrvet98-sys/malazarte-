@@ -64,6 +64,12 @@ export default function Hero({ pronto }: { pronto: boolean }) {
         }
       `}</style>
 
+      {/* luz e marca d'água */}
+      <div className="absolute inset-0 pointer-events-none" aria-hidden
+        style={{ background: 'radial-gradient(60% 70% at 82% 45%, rgba(212,160,23,.16), transparent 60%), radial-gradient(40% 40% at 10% 0%, rgba(255,255,255,.7), transparent 70%)' }} />
+      <div className="absolute -bottom-[3vw] left-0 right-0 text-center font-bold tracking-[-0.08em] leading-none text-[26vw] text-transparent [-webkit-text-stroke:1px_rgba(5,5,5,.06)] select-none pointer-events-none" aria-hidden>MALAZARTE</div>
+      <div className="absolute inset-x-0 top-0 h-px metal-bg opacity-60" aria-hidden />
+
       {/* objetos 3D */}
       <div className="h-objs absolute inset-x-0 bottom-0 h-[64vw] md:h-[40vw] lg:inset-0 lg:h-auto pointer-events-none [perspective:900px]" aria-hidden>
         {OBJ.map(o => (

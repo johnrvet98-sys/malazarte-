@@ -1,7 +1,6 @@
 import { useRef } from 'react'
 import { ArrowUpRight } from 'lucide-react'
-import { useVitrine } from '../lib/dados'
-import { SITE } from '../config/site'
+import { useSite } from '../lib/dados'
 import { abrirAgenda } from '../lib/agendar'
 import { useReveal } from '../lib/useReveal'
 
@@ -9,8 +8,8 @@ const DIAS = ['domingo', 'segunda', 'terça', 'quarta', 'quinta', 'sexta', 'sáb
 
 export default function Barbers() {
   const raiz = useRef<HTMLElement>(null)
-  const { vitrine, erro } = useVitrine()
-  const lista = vitrine?.barbeiros ?? []
+  const { site } = useSite()
+  const lista = site?.barbeiros ?? []
   useReveal(raiz, [lista.length])
 
   return (
@@ -30,11 +29,10 @@ export default function Barbers() {
         </div>
 
         <div className={`mt-14 md:mt-20 grid sm:grid-cols-2 ${lista.length > 2 ? 'lg:grid-cols-3' : ''} gap-4 md:gap-6`} data-rv-group>
-          {!vitrine && !erro && [0, 1].map(i => <div key={i} className="aspect-[4/5] rounded-[24px] bg-carbon animate-pulse" />)}
-          {erro && <p className="text-paper/60">Não foi possível carregar a equipe agora. Tente de novo em instantes.</p>}
+          {!site && [0, 1].map(i => <div key={i} className="aspect-[4/5] rounded-[24px] bg-carbon animate-pulse" />)}
           {lista.map((b, i) => {
-            const foto = SITE.fotosBarbeiros[b.id]
-            const nServ = vitrine!.servicos.filter(s => s.barbeiro_id === b.id && !s.combo).length
+            const foto = b.foto
+            const nServ = site!.servicos.filter(s => s.barbeiro_id === b.id && !s.combo).length
             return (
               <article data-rv key={b.id} className="group relative rounded-[24px] overflow-hidden bg-carbon border border-white/[.07] flex flex-col">
                 <div className={`relative overflow-hidden ${lista.length > 2 ? 'aspect-[4/4.2]' : 'aspect-[4/4.2] lg:aspect-[16/10]'}`}>
@@ -53,9 +51,8 @@ export default function Barbers() {
                   <div>
                     <h3 className="text-[28px] md:text-[34px] font-semibold tracking-[-0.045em] leading-none">{b.nome}</h3>
                     <p className="mt-3 text-[14px] text-paper/55">
-                      Atende das {b.hora_inicio} às {b.hora_fim}
-                      {b.dias_folga.length > 0 && <> · folga {b.dias_folga.map(d => DIAS[d]).join(', ')}</>}
-                      {nServ > 0 && <> · {nServ} serviços na agenda</>}
+                      {b.agenda ? <>Agenda online · das {b.hora_inicio} às {b.hora_fim}{b.dias_folga.length > 0 && <> · folga {b.dias_folga.map(d => DIAS[d]).join(', ')}</>}</> : <>Horário combinado pelo WhatsApp</>}
+                      {nServ > 0 && <> · {nServ} serviços</>}
                     </p>
                   </div>
                   <button onClick={() => abrirAgenda({ barbeiro: b.id })} className="btn-cap btn-light self-start mt-auto">

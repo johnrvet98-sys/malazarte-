@@ -1,7 +1,8 @@
 import { useRef } from 'react'
 import { ArrowUpRight } from 'lucide-react'
-import { useVitrine, cardapio, preco } from '../lib/dados'
-import { SERVICOS_RESERVA } from '../config/servicos'
+import { useVitrine, cardapio, combos, preco, brl } from '../lib/dados'
+import { SERVICOS_RESERVA, COMBOS_RESERVA, COMBO_REGRA } from '../config/servicos'
+import { irPara } from '../lib/motion'
 import { abrirAgenda } from '../lib/agendar'
 import { useReveal } from '../lib/useReveal'
 
@@ -11,6 +12,7 @@ export default function Services() {
   const raiz = useRef<HTMLElement>(null)
   const { vitrine } = useVitrine()
   const lista = vitrine ? cardapio(vitrine.servicos) : SERVICOS_RESERVA
+  const pacotes = vitrine ? combos(vitrine.servicos) : COMBOS_RESERVA
   useReveal(raiz, [lista.length])
 
   return (
@@ -49,6 +51,30 @@ export default function Services() {
             </li>
           ))}
         </ol>
+
+        {pacotes.length > 0 && (
+          <div className="mt-16 md:mt-24" data-rv-group>
+            <div data-rv className="flex items-end justify-between gap-6 flex-wrap">
+              <h3 className="text-[30px] md:text-[44px] tracking-[-0.05em] leading-none"><span className="thin">Combos </span><span className="bold">semanais</span></h3>
+              <p className="text-[14px] text-noir/55">{COMBO_REGRA.atendimentos} atendimentos · {COMBO_REGRA.frequencia} · {COMBO_REGRA.pagamento}</p>
+            </div>
+            <ul className="mt-6 grid md:grid-cols-3 gap-3">
+              {pacotes.map((c, i) => (
+                <li data-rv key={c.nome}>
+                  <button onClick={() => irPara('planos')} className="group w-full text-left rounded-[20px] bg-noir text-paper p-6 min-h-[150px] flex flex-col relative overflow-hidden">
+                    <span className="absolute inset-0 opacity-0 group-hover:opacity-100 transition-opacity duration-700 bg-[radial-gradient(circle_at_90%_0%,rgba(212,160,23,.28),transparent_60%)]" aria-hidden />
+                    <span className="relative text-[12px] font-semibold text-gold tabular-nums">C{i + 1}</span>
+                    <span className="relative mt-2 text-[20px] font-semibold tracking-[-0.035em] leading-tight">{c.nome}</span>
+                    <span className="relative mt-auto pt-5 flex items-end justify-between">
+                      <span className="text-[30px] font-bold tracking-[-0.05em] leading-none metal-text">{preco(c.min, c.max)}</span>
+                      <span className="text-[12px] text-paper/50">{brl(c.min / COMBO_REGRA.atendimentos)} por vez</span>
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
 
         <div className="mt-10 flex items-center gap-5" data-rv-group>
           <img data-rv src="/3d/clipper.webp" alt="" aria-hidden className="w-12 md:w-16 -rotate-12" />

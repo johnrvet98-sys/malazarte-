@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react'
+import { SITE } from '../config/site'
+import { SERVICOS_RESERVA } from '../config/servicos'
 
 const URL_BASE = 'https://c--8a02978d-6d60-432e-a001-8485e147f2eb-prod.lovable.cloud'
 const CHAVE = 'sb_publishable_pQPDPaIetGxN7kAVqShDKg_gd20Ka5Q'
 
-export type Barbeiro = { id: string; nome: string; cor: string | null; hora_inicio: string; hora_fim: string; dias_folga: number[] }
+export type Barbeiro = { id: string; nome: string; cor: string | null; hora_inicio: string; hora_fim: string; dias_folga: number[]; agenda?: boolean; foto?: string | null }
 export type Servico = { id: string; barbeiro_id: string; nome: string; preco: number; duracao_min: number; combo: boolean }
 export type Vitrine = { barbeiros: Barbeiro[]; servicos: Servico[] }
 
@@ -71,3 +73,32 @@ export function combos(servicos: Servico[]) {
 }
 
 export const preco = (min: number, max: number) => (min === max ? brl(min) : `${brl(min)} a ${brl(max)}`)
+
+const primeiro = (n: string) => n.trim().split(/\s+/)[0].normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+
+/** Equipe e serviços como aparecem no site: só os barbeiros da configuração. */
+export function montarSite(v: Vitrine | null): Vitrine {
+  const reais = v?.barbeiros ?? []
+  const todos = v?.servicos ?? []
+  const menu = v ? cardapio(todos) : SERVICOS_RESERVA
+  const barbeiros: Barbeiro[] = []
+  const servicos: Servico[] = []
+  for (const cfg of SITE.barbeiros) {
+    const real = reais.find(b => primeiro(b.nome) === primeiro(cfg.nome))
+    if (real) {
+      barbeiros.push({ ...real, nome: cfg.nome, agenda: true, foto: cfg.foto })
+      servicos.push(...todos.filter(s => s.barbeiro_id === real.id))
+    } else {
+      const id = `site-${primeiro(cfg.nome)}`
+      barbeiros.push({ id, nome: cfg.nome, cor: null, hora_inicio: '', hora_fim: '', dias_folga: [], agenda: false, foto: cfg.foto })
+      servicos.push(...menu.map(m => ({ id: `${id}-${m.nome}`, barbeiro_id: id, nome: m.nome, preco: m.min, duracao_min: 0, combo: false })))
+    }
+  }
+  return { barbeiros, servicos }
+}
+
+/** Vitrine do site: nunca fica vazia; se o sistema não responder, usa a cópia de reserva. */
+export function useSite() {
+  const { vitrine, erro } = useVitrine()
+  return { site: vitrine ? montarSite(vitrine) : erro ? montarSite(null) : null }
+}
